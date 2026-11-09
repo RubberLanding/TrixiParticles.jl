@@ -81,3 +81,5 @@ end
                                              particle_spacing)
     return refinement.smoothing_length_factor * particle_spacing
 end
+
+include("resize.jl")
