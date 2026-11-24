@@ -116,12 +116,16 @@ function run_case(experiment_directory, run_name, example; overrides=(;), fluid_
     mod = Module()
     wall_time = @elapsed trixi_include(mod, example; run_overrides...)
 
-    fluid_system = mod.semi.systems[fluid_index]
+    # Since Julia 1.12, a running function can't see globals that were defined after it
+    # was called (world age)
+    semi = Base.invokelatest(getglobal, mod, :semi)
+    sol = Base.invokelatest(getglobal, mod, :sol)
+    fluid_system = semi.systems[fluid_index]
     parameters_ = merge(Dict{String, Any}("run_name" => run_name,
                                           "profile" => experiment_profile(),
                                           "example" => basename(example)),
                         Dict{String, Any}(string(k) => v for (k, v) in parameters))
 
-    return write_run_summary(output_directory, mod.sol, mod.semi, fluid_system;
+    return write_run_summary(output_directory, sol, semi, fluid_system;
                              wall_time, parameters=parameters_)
 end
