@@ -295,6 +295,41 @@
             @test shifting_technique.tolerance == 2e-3
             @test shifting_technique.theta == 0.5
             @test shifting_technique.max_shift_factor == 0.05
+            @test shifting_technique.pst_equilibrium == false
+        end
+
+        # With `smoothing_length = 1.2 * particle_spacing` as above, the square lattice
+        # is not a stable equilibrium of the shift with `pst_equilibrium=true`,
+        # so this test uses a larger smoothing length
+        @testset "PST Equilibrium" begin
+            h = 1.5 * particle_spacing
+            shifting_technique = TrixiParticles.ShiftingHaftu(pst_equilibrium=true)
+            particle_refinement = TrixiParticles.ParticleRefinement(; spacing_ratio=1.2,
+                                                                    min_spacing=0.025,
+                                                                    max_spacing=0.05,
+                                                                    reference_density,
+                                                                    smoothing_length_factor=1.5,
+                                                                    shifting_technique)
+            wall_model = BoundaryModelDummyParticles(tank.boundary.density,
+                                                     tank.boundary.mass,
+                                                     AdamiPressureExtrapolation(),
+                                                     smoothing_kernel, h; state_equation)
+            fluid = perturbed_fluid(offset)
+            fluid_system = EntropicallyDampedSPHSystem(fluid; smoothing_kernel,
+                                                       smoothing_length=h, sound_speed,
+                                                       particle_refinement, buffer_size=4)
+            v_ode, u_ode,
+            semi = semidiscretize_systems(fluid_system, boundary_model=wall_model)
+            system = semi.systems[1]
+            u = TrixiParticles.wrap_u(u_ode, system, semi)
+
+            TrixiParticles.shift_particles!(semi, v_ode, u_ode)
+
+            # The particle moves back towards its lattice position,
+            # and the iteration converges
+            displacement = u[:, center] - tank.fluid.coordinates[:, center]
+            @test norm(displacement) < 0.5 * norm(offset)
+            @test maximum(system.cache.relative_shift) < shifting_technique.tolerance
         end
 
         @testset "Without Shifting" begin
@@ -396,6 +431,32 @@
 
             @test any(!iszero, delta_v_constant)
             @test isapprox(delta_v_uniform, delta_v_constant, rtol=1e-12)
+        end
+
+        # With `pst_equilibrium=true`, the shift after refinement is parallel
+        # to the shifting velocity, so that both have the same equilibrium
+        @testset "Refinement Shift with PST Equilibrium" begin
+            delta_v = shifting_velocity(refinement)
+
+            fluid_system = edac(fluid; density_calculator=ContinuityDensity(),
+                                buffer_size=nothing)
+            v_ode, u_ode, semi = semidiscretize_systems(fluid_system, compute_rhs=false)
+            system = semi.systems[1]
+            v = TrixiParticles.wrap_v(v_ode, system, semi)
+            u = TrixiParticles.wrap_u(u_ode, system, semi)
+
+            # The shift of Eq. 15 (Haftu et al.) for comparison
+            TrixiParticles.compute_shift!(system, Val(false), v, u, v_ode, u_ode, semi)
+            shift_haftu = copy(system.cache.shift)
+
+            TrixiParticles.compute_shift!(system, Val(true), v, u, v_ode, u_ode, semi)
+            shift = system.cache.shift
+
+            # The shifting velocity is scaled with `v_max * (2 h)^2 / (2 Δx)`
+            # instead of `h^2 / 2`, where `v_max = 1` is the largest velocity
+            @test any(!iszero, shift)
+            @test isapprox(shift, particle_spacing / 2 * delta_v, rtol=1e-12)
+            @test !isapprox(shift_haftu, particle_spacing / 2 * delta_v, rtol=1e-3)
         end
     end
 

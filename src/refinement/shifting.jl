@@ -1,5 +1,6 @@
 """
-    ShiftingHaftu(; max_iterations=100, tolerance=2e-3, theta=0.5, max_shift_factor=0.05)
+    ShiftingHaftu(; max_iterations=100, tolerance=2e-3, theta=0.5, max_shift_factor=0.05,
+                  pst_equilibrium=false)
 
 Shifting of the particles after splitting and merging by Haftu et al. (Eq. 15 and 36),
 to be passed as `shifting_technique` to `ParticleRefinement`.
@@ -17,17 +18,38 @@ of `0.00625` times the smoothing length.
 Velocity and pressure are corrected for all density calculators. The density is only
 corrected with [`ContinuityDensity`](@ref), since [`SummationDensity`](@ref) computes
 the density from the shifted positions before it is used again.
+
+!!! EXPERIMENTAL FEATURE !!!
+With `pst_equilibrium=true`, the shift has the same direction and therefore the same
+equilibrium as the shifting velocity of [`ParticleShiftingTechnique`](@ref)
+(also used by [`ParticleShiftingTechniqueSun2017`](@ref) and
+[`ConsistentShiftingSun2019`](@ref)) in the time integration. Eq. 15 is changed in three
+places: the tensile term uses `R = 0.2` instead of `0.24` and the kernel value at the
+particle spacing instead of at the point of inflection of the kernel, and the neighbors
+are weighted with `2 m_b / (ρ_a + ρ_b)` instead of `m_b / ρ_0`. Both weights agree for
+`ρ_a = ρ_b = ρ_0`, so that the step size is unchanged.
+Use this when the fluid system uses one of these shifting techniques. Otherwise,
+both shiftings push the particles towards different equilibria. Next to walls,
+the shifting of the time integration then works against the arrangement of the refinement
+in every time step, which can change the density there by several percent
+when it is integrated with [`ContinuityDensity`](@ref).
+With `pst_equilibrium=true`, the smoothing length should be about `1.5` times the particle
+spacing (`smoothing_length_factor` of `ParticleRefinement`). With a factor of `1.2`,
+a square lattice is not a stable equilibrium of this shift, and the iteration can move
+the particles by more than a particle spacing.
 """
 struct ShiftingHaftu{ELTYPE}
     max_iterations   :: Int
     tolerance        :: ELTYPE
     theta            :: ELTYPE
     max_shift_factor :: ELTYPE
+    pst_equilibrium  :: Bool
 end
 
 function ShiftingHaftu(; max_iterations=100, tolerance=2e-3, theta=0.5,
-                       max_shift_factor=0.05)
-    return ShiftingHaftu(max_iterations, promote(tolerance, theta, max_shift_factor)...)
+                       max_shift_factor=0.05, pst_equilibrium=false)
+    return ShiftingHaftu(max_iterations, promote(tolerance, theta, max_shift_factor)...,
+                         pst_equilibrium)
 end
 
 """
@@ -88,7 +110,7 @@ function apply_refinement_shifting!(system, shifting::ShiftingHaftu, v_ode, u_od
     update_smoothing_lengths!(system, u, semi)
 
     for _ in 1:max_iterations
-        compute_shift!(system, u, u_ode, semi)
+        compute_shift!(system, Val(shifting.pst_equilibrium), v, u, v_ode, u_ode, semi)
         max_relative_shift = apply_shift!(system, u, semi, theta, max_shift_factor)
 
         max_relative_shift < tolerance && break
@@ -104,11 +126,10 @@ end
 
 # The shift of Eq. 15 in Haftu et al. As in their code, all systems are included,
 # so that particles are also shifted away from boundaries.
-@fastpow function compute_shift!(system, u, u_ode, semi)
+# `pst_equilibrium` is `Val(true)` or `Val(false)`, see `shift_weight`.
+function compute_shift!(system, pst_equilibrium, v, u, v_ode, u_ode, semi)
     (; shift) = system.cache
-    (; reference_density) = get_refinement(system)
     smoothing_kernel = system_smoothing_kernel(system)
-    xi = convert(eltype(system), kernel_inflection_point(smoothing_kernel))
 
     set_zero!(shift)
 
@@ -117,6 +138,7 @@ end
     foreach_system(semi) do neighbor_system
         has_system_interaction(system, neighbor_system, semi) || return
 
+        v_neighbor = wrap_v(v_ode, neighbor_system, semi)
         u_neighbor = wrap_u(u_ode, neighbor_system, semi)
         neighbor_coords = current_coordinates(u_neighbor, neighbor_system)
 
@@ -129,20 +151,44 @@ end
             h_a, h_b = pair_smoothing_lengths(system, neighbor_system, particle, neighbor)
             h_ab = (h_a + h_b) / 2
             m_b = @inbounds hydrodynamic_mass(neighbor_system, neighbor)
+            rho_a = @inbounds current_density(v, system, particle)
+            rho_b = @inbounds current_density(v_neighbor, neighbor_system, neighbor)
 
             W = kernel(smoothing_kernel, distance, h_ab)
-            W_xi = kernel(smoothing_kernel, xi * h_ab, h_ab)
             grad_kernel = kernel_grad(smoothing_kernel, pos_diff, distance, h_ab)
 
-            # Eq. 15
-            shift_ = -h_a^2 / 2 * m_b / reference_density *
-                     (1 + 24 * (W / W_xi)^4 / 100) * grad_kernel
+            shift_ = -h_a^2 / 2 *
+                     shift_weight(pst_equilibrium, system, W, h_ab, m_b, rho_a, rho_b) *
+                     grad_kernel
 
             @inbounds add_svector_flat!(shift, shift_, particle)
         end
     end
 
     return system
+end
+
+# Eq. 15 in Haftu et al.
+@fastpow @inline function shift_weight(::Val{false}, system, W, h_ab, m_b, rho_a, rho_b)
+    (; reference_density) = get_refinement(system)
+    smoothing_kernel = system_smoothing_kernel(system)
+    xi = convert(typeof(h_ab), kernel_inflection_point(smoothing_kernel))
+    W_xi = kernel(smoothing_kernel, xi * h_ab, h_ab)
+
+    return m_b / reference_density * (1 + 24 * (W / W_xi)^4 / 100)
+end
+
+# Eq. 15 with the tensile term and the weights of the shifting velocity
+# of the `ParticleShiftingTechnique` with variable smoothing lengths
+# (see `update_shifting_inner!`), so that both shiftings have the same equilibrium.
+# As there, the kernel value of the tensile term is taken at the particle spacing
+# of the smoothing length `h_ab`.
+@fastpow @inline function shift_weight(::Val{true}, system, W, h_ab, m_b, rho_a, rho_b)
+    (; smoothing_length_factor) = get_refinement(system)
+    smoothing_kernel = system_smoothing_kernel(system)
+    W_dx = kernel(smoothing_kernel, h_ab / smoothing_length_factor, h_ab)
+
+    return 2 * m_b / (rho_a + rho_b) * (1 + 2 * (W / W_dx)^4 / 10)
 end
 
 # Shift the particles by `theta` times the shift of Eq. 15, but by at most
