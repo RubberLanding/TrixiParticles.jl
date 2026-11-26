@@ -243,6 +243,74 @@
         end
     end
 
+    @testset verbose=true "Velocity Gradient of the New Particles" begin
+        @test refinement.split_velocity_gradient == false
+
+        gradient_refinement = TrixiParticles.ParticleRefinement(; spacing_ratio=1.2,
+                                                                min_spacing=0.05,
+                                                                max_spacing=0.1,
+                                                                reference_density,
+                                                                split_velocity_gradient=true)
+        # The first-order consistent gradient is exact for a linear velocity field
+        velocity_field(x) = SVector(1.0 + 2.0 * x[1] - 3.0 * x[2], -0.5 + 0.7 * x[1])
+
+        setups = [
+            ("WCSPH", () -> wcsph(particle_refinement=gradient_refinement)),
+            ("EDAC", () -> edac(particle_refinement=gradient_refinement))
+        ]
+
+        @testset "$name" for (name, create_fluid) in setups
+            v_ode, u_ode, p = semidiscretize_systems(create_fluid())
+            (; semi) = p
+            fluid_system = semi.systems[1]
+            n_active = fluid_system.buffer.active_particle_count[]
+
+            v = TrixiParticles.wrap_v(v_ode, fluid_system, semi)
+            u = TrixiParticles.wrap_u(u_ode, fluid_system, semi)
+            for particle in TrixiParticles.each_active_particle(fluid_system)
+                x = TrixiParticles.current_coords(u, fluid_system, particle)
+                TrixiParticles.set_particle_velocity!(v, fluid_system, particle,
+                                                      velocity_field(x))
+            end
+
+            mass = copy(fluid_system.mass)
+            momentum = sum(particle -> mass[particle] *
+                                       TrixiParticles.current_velocity(v, fluid_system,
+                                                                       particle),
+                           TrixiParticles.each_active_particle(fluid_system))
+            velocity = TrixiParticles.current_velocity(v, fluid_system, center)
+
+            # The gradient uses the density, which is only computed here with
+            # `SummationDensity`. The `ParticleRefinementCallback` does the same.
+            TrixiParticles.update_systems_and_nhs(v_ode, u_ode, semi, 0.0)
+
+            fluid_system.cache.target_spacing[center] = particle_spacing / 2
+            TrixiParticles.split_particles!(semi, v_ode, u_ode)
+
+            v = TrixiParticles.wrap_v(v_ode, fluid_system, semi)
+            u = TrixiParticles.wrap_u(u_ode, fluid_system, semi)
+            new_particles = (n_active + 1):(n_active + 6)
+            @test fluid_system.buffer.active_particle_count[] == n_active + 6
+
+            # The particle in the center keeps its velocity
+            @test TrixiParticles.current_velocity(v, fluid_system, center) == velocity
+
+            for particle in new_particles
+                x = TrixiParticles.current_coords(u, fluid_system, particle)
+                @test TrixiParticles.current_velocity(v, fluid_system, particle) ≈
+                      velocity_field(x)
+            end
+
+            # The offsets of `HexagonalSplitting` sum to zero
+            new_momentum = sum(particle -> fluid_system.mass[particle] *
+                                           TrixiParticles.current_velocity(v,
+                                                                           fluid_system,
+                                                                           particle),
+                               TrixiParticles.each_active_particle(fluid_system))
+            @test new_momentum ≈ momentum
+        end
+    end
+
     @testset verbose=true "No Splitting Below the Mass Limit" begin
         v_ode, u_ode, p = semidiscretize_systems(wcsph())
         (; semi) = p

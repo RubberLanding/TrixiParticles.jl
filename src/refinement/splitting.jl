@@ -170,7 +170,7 @@ function split_capacity(system::AbstractFluidSystem, n_new_particles)
 end
 
 function apply_splitting!(system, v_ode, u_ode, semi)
-    (; splitting_pattern) = get_refinement(system)
+    (; splitting_pattern, split_velocity_gradient) = get_refinement(system)
     (; epsilon, alpha) = splitting_pattern
     (; split_candidate, target_spacing) = system.cache
     (; active_particle) = system.buffer
@@ -187,6 +187,26 @@ function apply_splitting!(system, v_ode, u_ode, semi)
     candidates = findall(split_candidate)
     free_slots = findall(!, active_particle)
     @assert length(free_slots) >= length(candidates) * n_new_per_particle
+
+    # The velocity gradient of a candidate depends on its neighbors, which can be other
+    # candidates. So all velocities of the new particles are computed before any particle
+    # is changed. They are stored in the free slots, which are not neighbors of any
+    # particle, so that no extra memory is needed.
+    if split_velocity_gradient
+        @threaded semi for i in eachindex(candidates)
+            particle = candidates[i]
+
+            offset = epsilon * smoothing_length(system, particle)
+            velocity = current_velocity(v, system, particle)
+            grad_v = split_velocity_gradient_matrix(system, particle, v_ode, u_ode, semi)
+
+            for j in 1:n_new_per_particle
+                new_particle = free_slots[(i - 1) * n_new_per_particle + j]
+                new_velocity = velocity + grad_v * (offset * directions[j])
+                set_particle_velocity!(v, system, new_particle, new_velocity)
+            end
+        end
+    end
 
     @threaded semi for i in eachindex(candidates)
         particle = candidates[i]
@@ -206,13 +226,16 @@ function apply_splitting!(system, v_ode, u_ode, semi)
         set_particle_smoothing_length!(system, particle, alpha * h)
 
         # As in the code of Haftu et al., the new particles copy the properties
-        # of the particle
+        # of the particle. With `split_velocity_gradient`, their velocities are
+        # already set above.
         for j in 1:n_new_per_particle
             new_particle = free_slots[(i - 1) * n_new_per_particle + j]
             new_position = position + epsilon * h * directions[j]
 
             set_particle_position!(u, system, new_particle, new_position)
-            set_particle_velocity!(v, system, new_particle, velocity)
+            if !split_velocity_gradient
+                set_particle_velocity!(v, system, new_particle, velocity)
+            end
             set_particle_density!(v, system, new_particle, density)
             set_particle_pressure!(v, system, new_particle, pressure)
             set_particle_mass!(system, new_particle, mass)
@@ -227,4 +250,72 @@ function apply_splitting!(system, v_ode, u_ode, semi)
     set_zero!(split_candidate)
 
     return system
+end
+
+# First-order consistent SPH gradient of the velocity of `particle`
+#   ∇v_a = A_a B_a⁻¹,  A_a = Σ_b V_b (v_b - v_a) ⊗ ∇W_ab,  B_a = Σ_b V_b (x_b - x_a) ⊗ ∇W_ab,
+# which is exact for a linear velocity field, also with an incomplete kernel support.
+# As for the vorticity (see `compute_vorticity!`), only fluid and open boundary neighbors
+# contribute. Wall particles carry the extrapolated wall velocity, not the velocity of the
+# flow, and the correction `B_a⁻¹` makes up for the missing support near walls.
+# When `B_a` is (almost) singular, e.g. for an isolated particle, return a zero gradient,
+# so that the new particles copy the velocity.
+function split_velocity_gradient_matrix(system, particle, v_ode, u_ode, semi)
+    sums = map(semi.systems) do neighbor_system
+        return velocity_gradient_sums(system, neighbor_system, particle, v_ode, u_ode, semi)
+    end
+    A, B = reduce((x, y) -> x .+ y, sums)
+
+    abs(det(B)) > 1e-3 || return zero(A)
+
+    return A * inv(B)
+end
+
+@inline function velocity_gradient_sums(system, neighbor_system, particle,
+                                        v_ode, u_ode, semi)
+    return zero_gradient_sums(system)
+end
+
+@inline function zero_gradient_sums(system)
+    NDIMS = ndims(system)
+    z = zero(SMatrix{NDIMS, NDIMS, eltype(system), NDIMS * NDIMS})
+
+    return z, z
+end
+
+@inline function velocity_gradient_sums(system,
+                                        neighbor_system::Union{AbstractFluidSystem,
+                                                               OpenBoundarySystem},
+                                        particle, v_ode, u_ode, semi)
+    v = wrap_v(v_ode, system, semi)
+    u = wrap_u(u_ode, system, semi)
+    v_neighbor = wrap_v(v_ode, neighbor_system, semi)
+    u_neighbor = wrap_u(u_ode, neighbor_system, semi)
+    system_coords = current_coordinates(u, system)
+    neighbor_coords = current_coordinates(u_neighbor, neighbor_system)
+    neighborhood_search = get_neighborhood_search(system, neighbor_system, semi)
+
+    v_a = current_velocity(v, system, particle)
+    init = zero_gradient_sums(system)
+
+    return mapreduce_symmetric_neighbor((x, y) -> x .+ y, system, neighbor_system,
+                                        system_coords, neighbor_coords,
+                                        neighborhood_search,
+                                        semi.parallelization_backend, particle;
+                                        init) do particle, neighbor, pos_diff, distance
+        # Skip the particle itself and neighbors with (almost) the same position,
+        # where the kernel gradient would divide by zero (see `almostzero`)
+        distance < almostzero(smoothing_length(system, particle)) && return init
+
+        grad_kernel = symmetric_kernel_grad(system, neighbor_system,
+                                            pos_diff, distance, particle, neighbor)
+
+        m_b = @inbounds hydrodynamic_mass(neighbor_system, neighbor)
+        rho_b = @inbounds current_density(v_neighbor, neighbor_system, neighbor)
+        v_b = @inbounds current_velocity(v_neighbor, neighbor_system, neighbor)
+        volume_b = m_b / rho_b
+
+        # `pos_diff` is `x_a - x_b`
+        return volume_b * (v_b - v_a) * grad_kernel', -volume_b * pos_diff * grad_kernel'
+    end
 end
