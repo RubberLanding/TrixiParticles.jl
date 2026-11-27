@@ -109,7 +109,8 @@ function EntropicallyDampedSPHSystem(initial_condition; smoothing_kernel, smooth
                                      surface_normal_method=nothing, buffer_size=nothing,
                                      reference_particle_spacing=0.0, color_value=1)
     buffer = isnothing(buffer_size) ? nothing :
-             SystemBuffer(nparticles(initial_condition), buffer_size)
+             SystemBuffer(nparticles(initial_condition), buffer_size;
+                          thread_block=thread_block_refinement(particle_refinement))
 
     initial_condition = allocate_buffer(initial_condition, buffer)
 

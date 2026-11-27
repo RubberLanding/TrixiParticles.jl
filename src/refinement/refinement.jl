@@ -305,6 +305,11 @@ function refinement_startup!(semi, v_ode, u_ode)
     return semi
 end
 
+# Block size of the load balancing of the threaded neighbor loops of a system with
+# refinement (see `update_thread_order!`). Without refinement, the loops are not balanced.
+thread_block_refinement(::Nothing) = 0
+thread_block_refinement(refinement) = 64
+
 create_cache_refinement(initial_condition, ::Nothing) = (;)
 
 function create_cache_refinement(initial_condition, refinement)
