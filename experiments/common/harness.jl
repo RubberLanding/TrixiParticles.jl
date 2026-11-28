@@ -6,6 +6,10 @@
 #   <experiment>/results/<profile>/<run name>/
 #     metrics.csv    time series from the `PostprocessCallback`
 #     summary.json   wall time, steps, memory, final particle count, parameters
+#     run.toml       provenance: commits, uncommitted changes, environment, command
+#                    (`provenance.jl`; also `diff_*.patch` and a copy of the script)
+# and one line per run to <experiment>/results/<profile>/INDEX.csv. Runs of the `full` profile
+# are tier 1 (thesis numbers), the others tier 3 (see `experiments/REPRODUCIBILITY.md`).
 #     timer.json     TrixiParticles timer (also as timer.txt)
 #     vtk/           particle snapshots (only if `save_dt` or `save_times` is given)
 #
@@ -20,6 +24,7 @@ using TrixiParticles
 
 include(joinpath(@__DIR__, "metrics.jl"))
 include(joinpath(@__DIR__, "forces.jl"))
+include(joinpath(@__DIR__, "provenance.jl"))
 
 function experiment_profile()
     for arg in ARGS
@@ -112,20 +117,35 @@ function run_case(experiment_directory, run_name, example; overrides=(;), fluid_
     @info "Running $run_name ($(experiment_profile()))" output_directory
     TP.reset_timer!(TP.timer())
 
-    # A fresh module per run, since examples define constants
-    mod = Module()
-    wall_time = @elapsed trixi_include(mod, example; run_overrides...)
-
-    # Since Julia 1.12, a running function can't see globals that were defined after it
-    # was called (world age)
-    semi = Base.invokelatest(getglobal, mod, :semi)
-    sol = Base.invokelatest(getglobal, mod, :sol)
-    fluid_system = semi.systems[fluid_index]
     parameters_ = merge(Dict{String, Any}("run_name" => run_name,
                                           "profile" => experiment_profile(),
                                           "example" => basename(example)),
                         Dict{String, Any}(string(k) => v for (k, v) in parameters))
+    record = start_run(dirname(output_directory), run_name; directory=output_directory,
+                       parameters=parameters_, tier=is_full_profile() ? 1 : 3,
+                       copy_files=[example])
 
-    return write_run_summary(output_directory, sol, semi, fluid_system;
-                             wall_time, parameters=parameters_)
+    summary = try
+        # A fresh module per run, since examples define constants
+        mod = Module()
+        wall_time = @elapsed trixi_include(mod, example; run_overrides...)
+
+        # Since Julia 1.12, a running function can't see globals that were defined after it
+        # was called (world age)
+        semi = Base.invokelatest(getglobal, mod, :semi)
+        sol = Base.invokelatest(getglobal, mod, :sol)
+        fluid_system = semi.systems[fluid_index]
+
+        write_run_summary(output_directory, sol, semi, fluid_system;
+                          wall_time, parameters=parameters_)
+    catch
+        finish_run!(record; status="failed")
+        rethrow()
+    end
+
+    metrics = Dict(k => v for (k, v) in summary if v isa Union{Real, AbstractString} &&
+                                                   k != "parameters")
+    finish_run!(record; metrics, main_metric="n_particles_final")
+
+    return summary
 end
