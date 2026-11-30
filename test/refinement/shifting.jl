@@ -458,6 +458,49 @@
             @test isapprox(shift, particle_spacing / 2 * delta_v, rtol=1e-12)
             @test !isapprox(shift_haftu, particle_spacing / 2 * delta_v, rtol=1e-3)
         end
+
+        # With `haftu_density`, the shifting velocity is parallel to the shift of Eq. 15
+        # (`pst_equilibrium=false`), so that both have the equilibrium of Eq. 15.
+        # The densities are perturbed, so that the weights `m_b / (2 ρ_0)` and
+        # `m_b / (ρ_a + ρ_b)` differ.
+        @testset "Shifting Velocity with the Equilibrium of Eq. 15" begin
+            function perturbed_system(shifting)
+                fluid_system = edac(fluid; density_calculator=ContinuityDensity(),
+                                    buffer_size=nothing, particle_refinement=refinement,
+                                    shifting_technique=shifting)
+                v_ode, u_ode, semi = semidiscretize_systems(fluid_system,
+                                                            compute_rhs=false)
+                system = semi.systems[1]
+                v = TrixiParticles.wrap_v(v_ode, system, semi)
+                u = TrixiParticles.wrap_u(u_ode, system, semi)
+                TrixiParticles.set_particle_velocity!(v, system, 1, [1.0, 0.0])
+                for particle in TrixiParticles.eachparticle(system)
+                    TrixiParticles.set_particle_density!(v, system, particle,
+                                                         reference_density *
+                                                         (1 + 0.02 * sin(particle)))
+                end
+                return system, v, u, v_ode, u_ode, semi
+            end
+
+            function delta_v(shifting)
+                system, v, u, v_ode, u_ode, semi = perturbed_system(shifting)
+                TrixiParticles.update_shifting_inner!(system, shifting, v, u, v_ode, u_ode,
+                                                      semi)
+                return copy(system.cache.delta_v)
+            end
+
+            shifting = ParticleShiftingTechnique(haftu_density=reference_density)
+            delta_v_haftu = delta_v(shifting)
+            delta_v_sun = delta_v(ParticleShiftingTechnique())
+
+            system, v, u, v_ode, u_ode, semi = perturbed_system(shifting)
+            TrixiParticles.compute_shift!(system, Val(false), v, u, v_ode, u_ode, semi)
+            shift = system.cache.shift
+
+            @test any(!iszero, shift)
+            @test isapprox(shift, particle_spacing / 2 * delta_v_haftu, rtol=1e-12)
+            @test !isapprox(shift, particle_spacing / 2 * delta_v_sun, rtol=1e-3)
+        end
     end
 
     @testset verbose=true "Momentum Equation Term (Eq. 12 and 13)" begin

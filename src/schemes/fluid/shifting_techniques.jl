@@ -100,7 +100,7 @@ end
                               modify_continuity_equation=true,
                               second_continuity_equation_term=ContinuityEquationTermSun2019(),
                               momentum_equation_term=MomentumEquationTermSun2019(),
-                              v_max_factor=1, sound_speed_factor=0)
+                              v_max_factor=1, sound_speed_factor=0, haftu_density=nothing)
 
 Particle Shifting Technique by [Sun et al. (2017)](@cite Sun2017)
 and [Sun et al. (2019)](@cite Sun2019).
@@ -169,6 +169,18 @@ We provide the following convenience constructors for common variants of the met
                                 `sound_speed_factor * c`, where `c` is the speed of sound.
                                 Only one of `v_max_factor` and `sound_speed_factor`
                                 can be non-zero.
+- `haftu_density`:              EXPERIMENTAL. With a reference density `ρ_0`, the shifting
+                                velocity has the direction, and with it the equilibrium, of
+                                the shift after splitting and merging of
+                                [`ShiftingHaftu`](@ref) (Eq. 15 in Haftu et al.) with
+                                `pst_equilibrium=false`: the neighbors are weighted with
+                                `m_b / (2 ρ_0)` instead of `m_b / (ρ_a + ρ_b)`, and the tensile
+                                term uses `R = 0.24` and the kernel value at the point of
+                                inflection of the kernel instead of `R = 0.2` and the kernel
+                                value at the particle spacing. Both weights agree for
+                                `ρ_a = ρ_b = ρ_0`. The code of Haftu et al. uses this
+                                operator for both shiftings. The default `nothing` keeps the
+                                shifting velocity of [Sun et al. (2017)](@cite Sun2017).
 
 !!! warning
     The Particle Shifting Technique needs to be disabled close to the free surface
@@ -179,17 +191,19 @@ struct ParticleShiftingTechnique{integrate_shifting_velocity,
                                  update_everystage,
                                  modify_continuity_equation,
                                  compute_v_max,
-                                 ELTYPE, S, M} <: AbstractShiftingTechnique
+                                 ELTYPE, S, M, D} <: AbstractShiftingTechnique
     v_factor                        :: ELTYPE
     second_continuity_equation_term :: S
     momentum_equation_term          :: M
+    haftu_density                   :: D # `nothing` or the reference density of Eq. 15
 
     function ParticleShiftingTechnique(; integrate_shifting_velocity=true,
                                        update_everystage=false,
                                        modify_continuity_equation=true,
                                        second_continuity_equation_term=ContinuityEquationTermSun2019(),
                                        momentum_equation_term=MomentumEquationTermSun2019(),
-                                       v_max_factor=1, sound_speed_factor=0)
+                                       v_max_factor=1, sound_speed_factor=0,
+                                       haftu_density=nothing)
         if !integrate_shifting_velocity && update_everystage
             throw(ArgumentError("ParticleShiftingTechnique: " *
                                 "integrate_shifting_velocity=false requires " *
@@ -234,9 +248,10 @@ struct ParticleShiftingTechnique{integrate_shifting_velocity,
             modify_continuity_equation,
             compute_v_max, typeof(v_factor),
             typeof(second_continuity_equation_term),
-            typeof(momentum_equation_term)}(v_factor,
-                                            second_continuity_equation_term,
-                                            momentum_equation_term)
+            typeof(momentum_equation_term),
+            typeof(haftu_density)}(v_factor,
+                                   second_continuity_equation_term,
+                                   momentum_equation_term, haftu_density)
     end
 end
 
@@ -257,7 +272,7 @@ ParticleShiftingTechnique(integrate_shifting_velocity=false,
                           v_max_factor=1, sound_speed_factor=0)
 
 # output
-ParticleShiftingTechnique{false, false, false, true, Int64, Nothing, Nothing}(1, nothing, nothing)
+ParticleShiftingTechnique{false, false, false, true, Int64, Nothing, Nothing, Nothing}(1, nothing, nothing, nothing)
 ```
 
 See [ParticleShiftingTechnique](@ref ParticleShiftingTechnique) for all available options.
@@ -270,7 +285,7 @@ See [ParticleShiftingTechnique](@ref ParticleShiftingTechnique) for all availabl
 shifting_technique = ParticleShiftingTechniqueSun2017()
 
 # output
-ParticleShiftingTechnique{false, false, false, true, Int64, Nothing, Nothing}(1, nothing, nothing)
+ParticleShiftingTechnique{false, false, false, true, Int64, Nothing, Nothing, Nothing}(1, nothing, nothing, nothing)
 ```
 
 !!! warning
@@ -303,7 +318,7 @@ ParticleShiftingTechnique(integrate_shifting_velocity=true,
                           v_max_factor=0, sound_speed_factor=0.1f0)
 
 # output
-ParticleShiftingTechnique{true, true, true, false, Float32, ContinuityEquationTermSun2019, MomentumEquationTermSun2019}(0.1f0, ContinuityEquationTermSun2019(), MomentumEquationTermSun2019())
+ParticleShiftingTechnique{true, true, true, false, Float32, ContinuityEquationTermSun2019, MomentumEquationTermSun2019, Nothing}(0.1f0, ContinuityEquationTermSun2019(), MomentumEquationTermSun2019(), nothing)
 ```
 
 See [ParticleShiftingTechnique](@ref ParticleShiftingTechnique) for all available options.
@@ -323,7 +338,7 @@ See [ParticleShiftingTechnique](@ref ParticleShiftingTechnique) for all availabl
 shifting_technique = ConsistentShiftingSun2019()
 
 # output
-ParticleShiftingTechnique{true, true, true, false, Float32, ContinuityEquationTermSun2019, MomentumEquationTermSun2019}(0.1f0, ContinuityEquationTermSun2019(), MomentumEquationTermSun2019())
+ParticleShiftingTechnique{true, true, true, false, Float32, ContinuityEquationTermSun2019, MomentumEquationTermSun2019, Nothing}(0.1f0, ContinuityEquationTermSun2019(), MomentumEquationTermSun2019(), nothing)
 ```
 
 !!! warning
@@ -549,10 +564,15 @@ end
 
     v_max_ = v_max(shifting, v, system)
 
+    (; haftu_density) = shifting
+
     # With variable smoothing lengths, the method below is used
     dx = particle_spacing(system, 1)
-    Wdx = smoothing_kernel(system, dx, 1)
     h = smoothing_length(system, 1)
+    Wdx = smoothing_kernel(system,
+                           pst_reference_distance(haftu_density,
+                                                  system_smoothing_kernel(system), dx, h),
+                           1)
 
     foreach_system_wrapped(semi, v_ode,
                            u_ode) do neighbor_system, v_neighbor, u_neighbor
@@ -588,8 +608,9 @@ end
             # - linearly with the particle spacing,
             # - linearly with the time step.
             # See https://github.com/trixi-framework/TrixiParticles.jl/pull/834.
-            delta_v_ = -v_max_ * (2 * h)^2 / (2 * dx) * (1 + (kernel / Wdx)^4 * 2 / 10) *
-                       m_b / (rho_a + rho_b) * grad_kernel
+            delta_v_ = -v_max_ * (2 * h)^2 / (2 * dx) *
+                       pst_tensile_term(haftu_density, kernel, Wdx) *
+                       m_b / pst_density_sum(haftu_density, rho_a, rho_b) * grad_kernel
 
             # Write into the buffer
             @inbounds add_svector_flat!(delta_v, delta_v_, particle)
@@ -616,6 +637,8 @@ end
     set_zero!(delta_v)
 
     v_max_ = v_max(shifting, v, system)
+
+    (; haftu_density) = shifting
 
     # The particle spacing is the smoothing length divided by this factor
     smoothing_length_factor = spacing_to_smoothing_length(system, one(eltype(system)))
@@ -645,12 +668,16 @@ end
             dx_a = particle_spacing(system, particle)
 
             W = kernel(smoothing_kernel, distance, h_ab)
-            Wdx = kernel(smoothing_kernel, h_ab / smoothing_length_factor, h_ab)
+            Wdx = kernel(smoothing_kernel,
+                         pst_reference_distance(haftu_density, smoothing_kernel,
+                                                h_ab / smoothing_length_factor, h_ab),
+                         h_ab)
             grad_kernel = kernel_grad(smoothing_kernel, pos_diff, distance, h_ab)
 
             # See the method above for the scaling
-            delta_v_ = -v_max_ * (2 * h_a)^2 / (2 * dx_a) * (1 + (W / Wdx)^4 * 2 / 10) *
-                       m_b / (rho_a + rho_b) * grad_kernel
+            delta_v_ = -v_max_ * (2 * h_a)^2 / (2 * dx_a) *
+                       pst_tensile_term(haftu_density, W, Wdx) *
+                       m_b / pst_density_sum(haftu_density, rho_a, rho_b) * grad_kernel
 
             @inbounds add_svector_flat!(delta_v, delta_v_, particle)
         end
@@ -660,6 +687,21 @@ end
 
     return system
 end
+
+# Tensile term, reference distance of its kernel value, and density sum of the neighbor
+# weight `m_b / (ρ_a + ρ_b)` of the shifting velocity (see `haftu_density`).
+# Sun et al. (2017), Eq. 7, with the kernel value at the particle spacing `dx`
+@inline pst_reference_distance(::Nothing, smoothing_kernel, dx, h) = dx
+@fastpow @inline pst_tensile_term(::Nothing, W, W_ref) = 1 + (W / W_ref)^4 * 2 / 10
+@inline pst_density_sum(::Nothing, rho_a, rho_b) = rho_a + rho_b
+
+# Eq. 15 in Haftu et al., with the kernel value at the point of inflection of the kernel
+# and the reference density (see `ShiftingHaftu` with `pst_equilibrium=false`)
+@inline function pst_reference_distance(haftu_density, smoothing_kernel, dx, h)
+    return convert(typeof(h), kernel_inflection_point(smoothing_kernel)) * h
+end
+@fastpow @inline pst_tensile_term(haftu_density, W, W_ref) = 1 + 24 * (W / W_ref)^4 / 100
+@inline pst_density_sum(haftu_density, rho_a, rho_b) = 2 * haftu_density
 
 # `ParticleShiftingTechnique{<:Any, false}` means `update_everystage=false`.
 # Only update shifting from callback if `update_everystage=false`.
