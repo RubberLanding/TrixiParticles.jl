@@ -100,7 +100,8 @@ end
                               modify_continuity_equation=true,
                               second_continuity_equation_term=ContinuityEquationTermSun2019(),
                               momentum_equation_term=MomentumEquationTermSun2019(),
-                              v_max_factor=1, sound_speed_factor=0, haftu_density=nothing)
+                              v_max_factor=1, sound_speed_factor=0, haftu_density=nothing,
+                              haftu_weights=true, haftu_tensile_term=true)
 
 Particle Shifting Technique by [Sun et al. (2017)](@cite Sun2017)
 and [Sun et al. (2019)](@cite Sun2019).
@@ -181,6 +182,10 @@ We provide the following convenience constructors for common variants of the met
                                 `ρ_a = ρ_b = ρ_0`. The code of Haftu et al. uses this
                                 operator for both shiftings. The default `nothing` keeps the
                                 shifting velocity of [Sun et al. (2017)](@cite Sun2017).
+- `haftu_weights`, `haftu_tensile_term`: EXPERIMENTAL. Only with `haftu_density`. With
+                                `false`, the neighbor weights or the tensile term of
+                                [Sun et al. (2017)](@cite Sun2017) are kept, so that only the
+                                other part of Eq. 15 is used.
 
 !!! warning
     The Particle Shifting Technique needs to be disabled close to the free surface
@@ -203,7 +208,19 @@ struct ParticleShiftingTechnique{integrate_shifting_velocity,
                                        second_continuity_equation_term=ContinuityEquationTermSun2019(),
                                        momentum_equation_term=MomentumEquationTermSun2019(),
                                        v_max_factor=1, sound_speed_factor=0,
-                                       haftu_density=nothing)
+                                       haftu_density=nothing, haftu_weights=true,
+                                       haftu_tensile_term=true)
+        if isnothing(haftu_density) && !(haftu_weights && haftu_tensile_term)
+            throw(ArgumentError("ParticleShiftingTechnique: " *
+                                "haftu_weights and haftu_tensile_term require " *
+                                "haftu_density"))
+        end
+
+        if !isnothing(haftu_density) && !(haftu_weights && haftu_tensile_term)
+            haftu_density = HaftuOperator{haftu_weights,
+                                          haftu_tensile_term}(haftu_density)
+        end
+
         if !integrate_shifting_velocity && update_everystage
             throw(ArgumentError("ParticleShiftingTechnique: " *
                                 "integrate_shifting_velocity=false requires " *
@@ -702,6 +719,34 @@ end
 end
 @fastpow @inline pst_tensile_term(haftu_density, W, W_ref) = 1 + 24 * (W / W_ref)^4 / 100
 @inline pst_density_sum(haftu_density, rho_a, rho_b) = 2 * haftu_density
+
+# Only a part of Eq. 15 (`haftu_weights=false` or `haftu_tensile_term=false`)
+struct HaftuOperator{WEIGHTS, TENSILE, ELTYPE}
+    density::ELTYPE
+end
+
+HaftuOperator{W, T}(density) where {W, T} = HaftuOperator{W, T, typeof(density)}(density)
+
+@inline function pst_reference_distance(op::HaftuOperator{<:Any, true}, smoothing_kernel,
+                                        dx, h)
+    return pst_reference_distance(op.density, smoothing_kernel, dx, h)
+end
+@inline function pst_reference_distance(::HaftuOperator{<:Any, false}, smoothing_kernel,
+                                        dx, h)
+    return pst_reference_distance(nothing, smoothing_kernel, dx, h)
+end
+@inline pst_tensile_term(op::HaftuOperator{<:Any, true}, W, W_ref) = pst_tensile_term(op.density,
+                                                                                      W,
+                                                                                      W_ref)
+@inline pst_tensile_term(::HaftuOperator{<:Any, false}, W, W_ref) = pst_tensile_term(nothing,
+                                                                                     W,
+                                                                                     W_ref)
+@inline pst_density_sum(op::HaftuOperator{true}, rho_a, rho_b) = pst_density_sum(op.density,
+                                                                                 rho_a,
+                                                                                 rho_b)
+@inline pst_density_sum(::HaftuOperator{false}, rho_a, rho_b) = pst_density_sum(nothing,
+                                                                                rho_a,
+                                                                                rho_b)
 
 # `ParticleShiftingTechnique{<:Any, false}` means `update_everystage=false`.
 # Only update shifting from callback if `update_everystage=false`.
