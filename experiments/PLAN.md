@@ -78,6 +78,7 @@ How the added error is measured: section 2, "Added error".
 | `refinement/debug-poiseuille` | `~/debug-poiseuille` | E2 settings, `split_velocity_gradient` (`ace7011`), `LIMITATIONS.md`, results | no |
 | `refinement/debug-vortex-street` | `~/debug-vortex-street` | E3 with the E2 settings (`561de4a`); uncommitted: St detector, load balancing port, `reference_run.jl` | no |
 | `refinement/benchmark` | `~/benchmark` | benchmarks; correctness fixes of the experiments also go there | – |
+| `refinement/interface-robustness` | `~/interface` | interface study: different spacings of fluid, walls and open boundaries (`dev/interface/INTERFACE.md`); based on `refinement/debug-shift` (`ac1140a`) for its E2 driver | no |
 
 OPEN: when and how the debug branches come back into this branch (now per experiment, or at the
 code freeze), and which opt-in fixes come along.
@@ -238,6 +239,14 @@ decision, `PROVENANCE.md` for the thesis numbers. The old scratchpads are copied
    `postprocess.jl` (reference loader, net error, reference uncertainty, study B, criteria, time
    windows), handed to the session in `~/debug-vortex-street` on 2026-11-28.
 6. (decided 2026-11-28, see section 6)
+7. Interface robustness (started 2026-11-30): does the refinement work when the fluid, the walls and
+   the open boundaries have different spacings? The examples and Haftu et al. give the boundaries
+   `min_spacing`; the intended use is coarse walls and open boundaries, the spatial criterion at the
+   interface and a solution criterion where needed (E3 already does this). Tests the current
+   capabilities; only serious, easy limitations are fixed. Case: the E2 box with setting I,
+   about 14 variants with predictions (e.g. a boundary spacing above `max_spacing` is expected to fail
+   silently). Branch `refinement/interface-robustness` (worktree `~/interface`), plan and log in
+   `dev/interface/INTERFACE.md`. Runs possibly on the user's laptop while the server is booked.
 
 ## 8. Decision log
 
@@ -274,3 +283,7 @@ not recorded. Branches: `tgv` = `refinement/debug-tgv`, `pois` = `refinement/deb
 | 2026-11-28 | E3 update strategy: `ParallelUpdate()` for the long runs (D/Δx_min ≥ 40), `SerialUpdate()` otherwise (`bded861`) | timing of the reference (5.31 against 2.29 s/step, message of the `debug-vortex-street` session; `~/e3_reference/README.md`) |
 | 2026-11-28 | E3 `postprocess.jl` done by the session in `~/debug-vortex-street` | choice |
 | 2026-11-30 | refinement shifting `pst_equilibrium=false` (Eq. 15 of Haftu et al.), converged; PST without momentum term; replaces `pst_equilibrium=true` of 2026-11-24. PST operator open (section 5) | `refinement/debug-shift`: `dev/debug_shift/SHIFT_AMOUNT.md`, entries 2026-11-29 14:20 (nudge refuted) to 2026-11-30 04:00 (E2 three levels) |
+| 2026-11-30 | interface robustness study on `refinement/interface-robustness`, based on `refinement/debug-shift` (`ac1140a`, its E2 driver with the box and the shift options) | choice; `dev/interface/INTERFACE.md` there |
+| 2026-11-30 | interface study measures: robustness pass/fail and accuracy relative to the E2 box with coarse boundaries; not "between uniform coarse and fine" (too strict: the box is already 1.4-1.8 times uniform coarse; no uniform run has mixed spacings) | choice; `INTERFACE.md`, "Measures" |
+| 2026-11-30 | interface study with shift setting I (I or F ×3 both acceptable) | choice |
+| 2026-11-30 | a check that throws only for setups that fail silently today is a bug fix, not an opt-in option (exception to section 2, "Code changes"); with a test, also on `refinement/benchmark` | choice |
