@@ -6,6 +6,29 @@ You are the **E2 session**. You work in the worktree `~/debug-poiseuille`
 A coordinator session (`experiments-02`, worktree `~/experiments`) keeps the central plan and the
 hypotheses. Written 2026-11-28.
 
+## Restart, 2026-11-28 23:50 (read this first)
+
+The session `debug-poiseuille-4a` went inactive; at about 22:56 its background task was killed (a
+Claude Code restart), and with it the four runs of the third level (`jobs_box_fine.txt`, started 22:32): their logs end at
+`signal 15: Terminated` during compilation, and there are no results or `INDEX.csv` lines. Don't use the
+run folders `runs/20261128-223224_*`.
+
+Next, in this order:
+1. **Relaunch the third level**, unchanged (`jobs_box_fine.txt`, 20 threads, the user's decision),
+   **detached**, so that the runs survive the session:
+   `setsid nohup dev/debug_poiseuille/run_jobs.sh dev/debug_poiseuille/jobs_box_fine.txt 4 > dev/debug_poiseuille/logs/queue_box_fine.log 2>&1 < /dev/null &`
+   Check with `ps` that four `variants.jl` processes run on 48-63,112-127.
+2. While it runs: draft the final entry (see the end of this brief) from the entries up to 21:05,
+   with the box table ready for the third level.
+3. When it's done: the entry for the third level (net box error over three levels, with and without
+   `pst_equilibrium`, converges or floor, time evolution), then the final report.
+4. After each entry, message the coordinator: the session in `~/experiments` (find its name with
+   `ListAgents`; it changes when the session restarts, so don't rely on `experiments-02`).
+
+New from E1 since 21:05 (`FINDINGS_E1.md` 22:42 to 22:44): the refined error in E1 doesn't converge
+(net +0.30 / +0.55 points at n = 60 / 80); the growth is carried by the pressure operator error on the
+arrangement crossing fluid leaves; churn (`max_mass_factor`) is refuted at n = 20.
+
 ## Read first
 
 1. This brief.

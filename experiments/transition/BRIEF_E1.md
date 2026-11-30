@@ -5,6 +5,37 @@ branch `refinement/debug-tgv`. A second session (**E2**) investigates the same k
 Poiseuille flow in `~/debug-poiseuille`. A coordinator session (`experiments-02`, worktree
 `~/experiments`) keeps the central plan and the hypotheses. Written 2026-11-28.
 
+## Restart, 2026-11-28 23:50 (read this first)
+
+The session `debug-tgv-a2` went inactive after its entry of 22:44. Tasks 1 to 3 are done; task 4 is at the
+term attribution (`FINDINGS_E1.md` 22:43). No E1 run is active. `r80_terms_s`
+(`runs/20261128-210444_r80_terms_s`) finished at 23:02 and has no entry yet.
+
+Next, in this order:
+1. **Entry for `r80_terms_s`.** Evaluate it as in 22:43
+   (`python3 dev/debug_tgv/compare_terms.py --late <r30, r40, r80, u80 term runs>`). The coordinator's
+   reading, to check, not to copy: over [0.25, 1], growth +0.94 / +0.51 / +0.50 %/t at n = 30 / 40 / 80,
+   pressure op +0.80 / +0.58 / +0.47, phases +0.33 / +0.23 / about 0, uniform 80 pressure op −0.18. So
+   the pressure operator part hardly converges from n = 40 to 80, like the growth, and the events
+   contribute nothing at n = 80. Say whether this supports the 22:43 hypothesis.
+2. **Bug or inherent (the main question of task 4).** Propose to the user how to localize the
+   pressure operator error on the arrangement the run builds up (the static test at t = 0 didn't show
+   it), and run what the user agrees to. A possible way: a snapshot of the refined run at t = 0.5 or 1,
+   the pressure term with an exact (linear and quadratic) p on it, against the same snapshot with equal
+   masses and smoothing lengths. A non-zero error for a linear p would be a consistency defect of
+   `pressure_acceleration_variable_h`.
+   **Update (user, 2026-11-29 ~00:30):** after the static entry, E1 decides the follow-up itself and
+   runs it right away (e.g. the reference density in the pressure term as an opt-in option, or a merge
+   rule for the intermediate masses), without waiting for an OK. The rules below still hold
+   (`src` changes opt-in and bit for bit identical when off, at most 16 threads, 32-47,96-111).
+3. **Final report** within the time box (started 2026-11-28, 1 to 2 days).
+4. After each entry, message the coordinator: the session in `~/experiments` (find its name with
+   `ListAgents`; it changes when the session restarts, so don't rely on `experiments-02`).
+
+Start queues **detached**, so that runs survive the session:
+`setsid nohup bash dev/debug_tgv/queue.sh <jobs file> 16 > dev/debug_tgv/runs/_logs/<queue>.log 2>&1 < /dev/null &`.
+E2 relaunches its third level (20 threads on 48-63,112-127); E1 stays on 32-47,96-111.
+
 ## Read first
 
 1. This brief.
