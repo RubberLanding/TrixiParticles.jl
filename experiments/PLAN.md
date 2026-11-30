@@ -42,9 +42,13 @@ How the added error is measured: section 2, "Added error".
   as a diagnosis ("about half of the excess comes from X"). Not the reported measure: the controls
   differ between the experiments and don't exist for every case (E3).
 - **One numerical setup** for all experiments, where the case allows it: `SummationDensity`,
-  `ViscosityMorris` with `epsilon=1e-6`, `ShiftingHaftu(pst_equilibrium=true)`, hexagonal splitting.
-  The refinement shifting differs: E1 and E3 use θ = 1 and 20 iterations, E2 θ = 0.5 and 100
-  iterations. Cross-test 2026-11-28 (`transition/HYPOTHESES.md`, H3): it isn't the mechanism of the
+  `ViscosityMorris` with `epsilon=1e-6`, hexagonal splitting, and (changed 2026-11-30, S1) the
+  refinement shifting `ShiftingHaftu(pst_equilibrium=false)` (the operator of Eq. 15 of Haftu et
+  al.) with the PST of the time integration without its momentum term
+  (`momentum_equation_term=nothing`, as in the code of Haftu et al.). `pst_equilibrium=true` is the
+  source of the non-converging transition error of E1 and E2 and is no longer used. Which PST operator
+  goes with it is open (section 5). The refinement shifting differs: E1 and E3 use θ = 1 and 20
+  iterations, E2 θ = 0.5 and 100 iterations. Cross-test 2026-11-28 (`transition/HYPOTHESES.md`, H3): it isn't the mechanism of the
   transition error in either experiment, and the investigations keep their own settings. It changes
   the size of the error with flow through the transition (E2 box: +11-15% with θ = 1, 20 it.), not in
   E1. The setting of the thesis runs is decided at the freeze (section 5).
@@ -148,6 +152,10 @@ code freeze), and which opt-in fixes come along.
     error on an overflow, so a wrong capacity can't go unnoticed.
   - Integral quantities over the same window in every run, and over successive windows (e.g. 5 time
     units) as the time evolution.
+  - Update strategy (user, 2026-11-28): `ParallelUpdate()` for the long runs (D/Δx_min ≥ 40, as the
+    reference), `SerialUpdate()` for the shorter ones. The serial update makes large runs about
+    2.3 times slower (uniform D80: 5.31 against 2.29 s/step). The run-to-run spread of
+    `ParallelUpdate()` isn't measured.
   - Cost estimates (not measured; refined about 0.6 to 1.0 times the uniform run at its fine spacing,
     reference about 4.2 days on 64 threads): D20 1-2 h, D30 3-5 h, D40 8-13 h, D60 1.1-1.8 days;
     uniform coarse bounds together less than half a day, uniform D40 about 13 h. Each run is timed for a
@@ -163,7 +171,38 @@ change open.
 
 To decide before the freeze (OPEN):
 - `split_velocity_gradient` and `conserve_momentum`: on or off in the thesis runs;
-- θ and the iterations of the refinement shifting (H3). E3 has flow through the transition like the
+  the time boxes recommend (2026-11-29, `transition/FINDINGS_E1.md` 03:32, `FINDINGS_E2.md` 01:41):
+  `split_velocity_gradient` on in both; `conserve_momentum` on for E1 (periodic, to confirm with
+  recorded runs), off for E2 and E3 (open boundaries, no effect in E2);
+- **The shifting operators (S1, 2026-11-30; replaces the `pst_equilibrium=true` recommendation
+  below).** Log: `dev/debug_shift/SHIFT_AMOUNT.md` on `refinement/debug-shift`. The non-converging
+  error of E1 and E2 comes from the equilibrium of the `pst_equilibrium` operator, not from how far
+  the shift moves the particles (a nudge as in the paper's code doesn't help). The converged
+  refinement shift with Eq. 15 (`pst_equilibrium=false`) removes it: E1 refined converges at about
+  order 1.7 (n = 80: 0.24% against 0.90%), and E2's net keeps converging at the third box level
+  (+0.028 against +0.051). Decided: Eq. 15 in the refinement shift, the momentum term of the PST off.
+  Open: the PST operator. Goal: a robust default for all flows, not the best setting for one flow.
+  Candidates (refined runs about equal at n = 80):
+  - I: PST with Eq. 15's weights and Sun's tensile term, default strength (two equilibria; worse
+    with a stronger PST);
+  - F ×1: Eq. 15 in both shiftings at the default strength (one equilibrium; its uniform TGV run is
+    poorly ordered, so the net error needs a well-ordered reference);
+  - F ×3: F with `sound_speed_factor=0.3` in the TGV (best uniform TGV run, but ×3 is too strong in
+    E2: uniform 55% worse, ×5 fails, so it needs tuning per flow);
+  - I′: the package's default PST with only its momentum term off (smallest change; tests running).
+  E3 consequence: `run.jl` and `reference_run.jl` on `refinement/debug-vortex-street` still set
+  `pst_equilibrium=true` (only refined runs use it), and the uniform reference runs the default PST
+  with the momentum term on. Whether the reference stays valid depends on the chosen PST.
+- θ and the iterations of the refinement shifting (H3). Superseded part: both time boxes recommended
+  `pst_equilibrium=true`, as the smaller of two known errors (clarified 2026-11-29, see
+  `transition/HYPOTHESES.md`, "Common"): it was added (`4f0a8d6` on `server/pst-equilibrium`,
+  2026-11-17, density next to walls with `ContinuityDensity`; ported as `b8a4e7f`/`b689757`,
+  2026-11-24) because with `false` the PST term in the momentum equation adds energy (TGV +10% at
+  t = 1). With `false`, no run crashed: E1 gets that energy gain back (L2 3.79 / 5.60%, energy +7.1 /
+  +9.5% at t = 1, n = 40 / 80), the E2 box at the third level a larger error (net +0.33 against
+  +0.05). With `true`, the shift of every particle in every call adds its own error (E1 density
+  pattern, E2 per-call error near walls). E1 recommends θ = 1, 20 iterations, E2 θ = 0.5,
+  100 iterations. E3 has flow through the transition like the
   E2 box, where θ = 1 with 20 iterations (the E3 setting, chosen for speed: `shifting=fast` of the
   benchmarks) was 11-15% worse. Weigh this against its cost with the accuracy-against-speed order;
   the benchmarks measure the cost;
@@ -183,9 +222,21 @@ decision, `PROVENANCE.md` for the thesis numbers. The old scratchpads are copied
 1. (decided 2026-11-28, see section 2)
 2. The refinement shifting setting of the thesis runs: at the freeze (section 5).
 3. Integration of the debug branches (section 3).
-4. E1 and E2 in the thesis: after the time box.
-5. E3: `run.jl` still has the old full profile (D20, D40, D80; ratios 2, 4, 8) and has to be changed
-   to the decided runs (section 4, E3).
+4. E1 and E2 in the thesis: the time boxes are closed (2026-11-29; final reports `transition/FINDINGS_E1.md`
+   03:32, `FINDINGS_E2.md` 01:41/01:42, summary in `transition/HYPOTHESES.md`). Both: no bug, an
+   operator error on the arrangement the converged psteq refinement shift leaves. To decide: how they go
+   into the thesis (limitation), and whether to test the common remedy (a local or density-targeted
+   refinement shift, a `src` change). Follow-up started 2026-11-29: S1, nudging the regular calls as in
+   the code of Haftu et al. with a converged startup (`startup_shifting_technique`), on branch
+   `refinement/debug-shift` (worktree `~/debug-shift`), plan and log in
+   `dev/debug_shift/SHIFT_AMOUNT.md` there. Result (2026-11-30): the nudge doesn't help; the error
+   comes from the `pst_equilibrium` operator and is gone with Eq. 15 in the refinement shift (section
+   5, "The shifting operators"). The PST operator is being decided there.
+5. E3: `run.jl` on `refinement/debug-vortex-street` has the decided runs (`bded861`), with
+   `--level`, `--update`, the cell capacity per ratio and `--profile=estimate` for the timing.
+   Still to do: the estimates with the threads of the planned runs, after the reference;
+   `postprocess.jl` (reference loader, net error, reference uncertainty, study B, criteria, time
+   windows), handed to the session in `~/debug-vortex-street` on 2026-11-28.
 6. (decided 2026-11-28, see section 6)
 
 ## 8. Decision log
@@ -220,3 +271,6 @@ not recorded. Branches: `tgv` = `refinement/debug-tgv`, `pois` = `refinement/deb
 | 2026-11-28 | E3 runs: study A D20, D30, D40, D60 (D60 after D40), no D50, no refined D80; study B against uniform D40 and the reference, ratios 2, 3, 4, 6, 8; the comparison of the criteria kept | choice; cost estimates in section 4 (not measured) |
 | 2026-11-28 | reproducibility framework (`REPRODUCIBILITY.md`), set up before the E1 and E2 sessions start | choice |
 | 2026-11-28 | integration of the debug branches: later | choice |
+| 2026-11-28 | E3 update strategy: `ParallelUpdate()` for the long runs (D/Δx_min ≥ 40), `SerialUpdate()` otherwise (`bded861`) | timing of the reference (5.31 against 2.29 s/step, message of the `debug-vortex-street` session; `~/e3_reference/README.md`) |
+| 2026-11-28 | E3 `postprocess.jl` done by the session in `~/debug-vortex-street` | choice |
+| 2026-11-30 | refinement shifting `pst_equilibrium=false` (Eq. 15 of Haftu et al.), converged; PST without momentum term; replaces `pst_equilibrium=true` of 2026-11-24. PST operator open (section 5) | `refinement/debug-shift`: `dev/debug_shift/SHIFT_AMOUNT.md`, entries 2026-11-29 14:20 (nudge refuted) to 2026-11-30 04:00 (E2 three levels) |
