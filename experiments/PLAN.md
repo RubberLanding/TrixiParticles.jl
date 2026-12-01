@@ -191,6 +191,14 @@ To decide before the freeze (OPEN):
   - F ×3: F with `sound_speed_factor=0.3` in the TGV (best uniform TGV run, but ×3 is too strong in
     E2: uniform 55% worse, ×5 fails, so it needs tuning per flow);
   - I′: the package's default PST with only its momentum term off (smallest change; tests running).
+  **Update 2026-12-01:** I and F ×1 are kept for now; F ×3 and I′ are dropped (I′ 1.22 times I in
+  E2's box at 0.01), and so is a Haftu-like strong PST with the nudge (ties with I at n = 40). In E3
+  (refined D20, one run each) I is closer to the D80 reference than `pst_equilibrium=true` (Cd / Cl
+  amplitude / St +3.6 / +2.4 / −0.7 % against +4.6 / +9.7 / −1.3 %); F crashed at t ≈ 18 (full cell
+  list after splitting, cause open). Report: `dev/debug_shift/README.md` on `refinement/debug-shift`.
+  Code on this branch (opt-in, default unchanged bit for bit):
+  `ParticleShiftingTechnique(; haftu_density=ρ_0, haftu_tensile_term=false)` (I) or `=true` (F),
+  with `momentum_equation_term=nothing` and `ShiftingHaftu(pst_equilibrium=false)`.
   E3 consequence: `run.jl` and `reference_run.jl` on `refinement/debug-vortex-street` still set
   `pst_equilibrium=true` (only refined runs use it), and the uniform reference runs the default PST
   with the momentum term on. Whether the reference stays valid depends on the chosen PST.
@@ -287,3 +295,4 @@ not recorded. Branches: `tgv` = `refinement/debug-tgv`, `pois` = `refinement/deb
 | 2026-11-30 | interface study measures: robustness pass/fail and accuracy relative to the E2 box with coarse boundaries; not "between uniform coarse and fine" (too strict: the box is already 1.4-1.8 times uniform coarse; no uniform run has mixed spacings) | choice; `INTERFACE.md`, "Measures" |
 | 2026-11-30 | interface study with shift setting I (I or F ×3 both acceptable) | choice |
 | 2026-11-30 | a check that throws only for setups that fail silently today is a bug fix, not an opt-in option (exception to section 2, "Code changes"); with a test, also on `refinement/benchmark` | choice |
+| 2026-12-01 | PST operator: I and F ×1 kept for now (section 5); F ×3, I′ and the Haftu-like strong PST with the nudge dropped; S1 closed. Ported here as `27aaa3e`, `88524dc`, `2005c0f` (opt-in, default unchanged bit for bit), not to `refinement/benchmark` | `refinement/debug-shift`: `dev/debug_shift/README.md` (report, run IDs), `f479d40` (run records, E3 runs psteq/I/F); E3's F crash under diagnosis (`~/e3_shift/debugF`) |
