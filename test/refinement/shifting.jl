@@ -296,6 +296,7 @@
             @test shifting_technique.theta == 0.5
             @test shifting_technique.max_shift_factor == 0.05
             @test shifting_technique.pst_equilibrium == false
+            @test shifting_technique.conserve_momentum == false
         end
 
         # With `smoothing_length = 1.2 * particle_spacing` as above, the square lattice
@@ -343,6 +344,50 @@
             # One iteration shifts by `theta` times Eq. 15, but at most `0.05 h`
             @test 0 < norm(shift_single) <= (1 + 1e-12) * 0.05 * smoothing_length
             @test norm(shift_single) < norm(shift_default)
+        end
+
+        # A linear velocity field, so that the correction of Eq. 37 changes the velocity
+        # of the shifted particles
+        @testset "Conserve Momentum" begin
+            function momentum_change(conserve_momentum)
+                shifting_technique = TrixiParticles.ShiftingHaftu(; conserve_momentum)
+                particle_refinement = TrixiParticles.ParticleRefinement(; spacing_ratio=1.2,
+                                                                        min_spacing=0.025,
+                                                                        max_spacing=0.05,
+                                                                        reference_density,
+                                                                        shifting_technique)
+                v_ode, u_ode,
+                semi = semidiscretize_systems(edac(perturbed_fluid(offset);
+                                                   particle_refinement))
+                system = semi.systems[1]
+                u = TrixiParticles.wrap_u(u_ode, system, semi)
+                v = TrixiParticles.wrap_v(v_ode, system, semi)
+
+                grad_v = TrixiParticles.SMatrix{2, 2}(1.0, 0.5, -2.0, 3.0)
+                for particle in TrixiParticles.each_active_particle(system)
+                    x = TrixiParticles.current_coords(u, system, particle)
+                    TrixiParticles.set_particle_velocity!(v, system, particle, grad_v * x)
+                end
+
+                function momentum()
+                    return sum(particle -> TrixiParticles.hydrodynamic_mass(system,
+                                                                            particle) *
+                                           TrixiParticles.current_velocity(v, system,
+                                                                           particle),
+                               TrixiParticles.each_active_particle(system))
+                end
+
+                momentum_before = momentum()
+                TrixiParticles.shift_particles!(semi, v_ode, u_ode)
+
+                return norm(momentum() - momentum_before)
+            end
+
+            # Only the particles near `center` are shifted, so the change is small
+            # compared to the total momentum, but far above round-off
+            change = momentum_change(false)
+            @test change > 1e-6
+            @test momentum_change(true) < 1e-6 * change
         end
 
         @testset "No Shifting Into Open Boundary Zones" begin

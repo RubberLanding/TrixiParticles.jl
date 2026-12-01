@@ -1,6 +1,6 @@
 """
     ShiftingHaftu(; max_iterations=100, tolerance=2e-3, theta=0.5, max_shift_factor=0.05,
-                  pst_equilibrium=false)
+                  pst_equilibrium=false, conserve_momentum=false)
 
 Shifting of the particles after splitting and merging by Haftu et al. (Eq. 15 and 36),
 to be passed as `shifting_technique` to `ParticleRefinement`.
@@ -37,19 +37,32 @@ With `pst_equilibrium=true`, the smoothing length should be about `1.5` times th
 spacing (`smoothing_length_factor` of `ParticleRefinement`). With a factor of `1.2`,
 a square lattice is not a stable equilibrium of this shift, and the iteration can move
 the particles by more than a particle spacing.
+
+!!! EXPERIMENTAL FEATURE !!!
+The velocity correction of Eq. 37 does not conserve the total momentum, since its pair
+terms `V_b (v_b - v_a) ∇W_ab ⋅ δr_a` are not antisymmetric in `a` and `b`. When the shift
+has a preferred direction, e.g. across the transition between two refinement levels,
+the momentum changes in every refinement call. In a periodic Taylor-Green vortex with
+an off-center refined box, this makes the mean velocity drift by about 1% of the rms
+velocity until t = 1. With `conserve_momentum=true`, the mass-weighted mean of the
+velocity correction of each fluid system is subtracted from the correction, so that the
+correction does not change the momentum of the system. This assumes that the total
+momentum should not change, which is wrong with inflow, outflow or moving walls.
 """
 struct ShiftingHaftu{ELTYPE}
-    max_iterations   :: Int
-    tolerance        :: ELTYPE
-    theta            :: ELTYPE
-    max_shift_factor :: ELTYPE
-    pst_equilibrium  :: Bool
+    max_iterations    :: Int
+    tolerance         :: ELTYPE
+    theta             :: ELTYPE
+    max_shift_factor  :: ELTYPE
+    pst_equilibrium   :: Bool
+    conserve_momentum :: Bool
 end
 
 function ShiftingHaftu(; max_iterations=100, tolerance=2e-3, theta=0.5,
-                       max_shift_factor=0.05, pst_equilibrium=false)
+                       max_shift_factor=0.05, pst_equilibrium=false,
+                       conserve_momentum=false)
     return ShiftingHaftu(max_iterations, promote(tolerance, theta, max_shift_factor)...,
-                         pst_equilibrium)
+                         pst_equilibrium, conserve_momentum)
 end
 
 """
@@ -116,7 +129,7 @@ function apply_refinement_shifting!(system, shifting::ShiftingHaftu, v_ode, u_od
         max_relative_shift < tolerance && break
     end
 
-    correct_properties!(system, v, u, v_ode, u_ode, semi)
+    correct_properties!(system, v, u, v_ode, u_ode, semi; shifting.conserve_momentum)
 
     # Smoothing lengths for the shifted positions
     update_smoothing_lengths!(system, u, semi)
@@ -275,7 +288,7 @@ end
 # computed at the shifted positions and all systems are included.
 # Unlike in their code, free-slip walls do not contribute to the velocity gradient
 # (see `correction_velocity`).
-function correct_properties!(system, v, u, v_ode, u_ode, semi)
+function correct_properties!(system, v, u, v_ode, u_ode, semi; conserve_momentum=false)
     (; total_shift, velocity_correction, pressure_correction,
      density_correction) = system.cache
     smoothing_kernel = system_smoothing_kernel(system)
@@ -322,9 +335,14 @@ function correct_properties!(system, v, u, v_ode, u_ode, semi)
         end
     end
 
+    mean_correction = conserve_momentum ?
+                      mean_velocity_correction(system, velocity_correction) :
+                      zero(SVector{NDIMS, eltype(system)})
+
     @threaded semi for particle in each_integrated_particle(system)
         velocity = current_velocity(v, system, particle) +
-                   extract_svector_flat(velocity_correction, Val(ndims(system)), particle)
+                   extract_svector_flat(velocity_correction, Val(ndims(system)), particle) -
+                   mean_correction
         pressure = current_pressure(v, system, particle) + pressure_correction[particle]
 
         set_particle_velocity!(v, system, particle, velocity)
@@ -334,6 +352,21 @@ function correct_properties!(system, v, u, v_ode, u_ode, semi)
     end
 
     return system
+end
+
+# The mass-weighted mean of the velocity correction, see `conserve_momentum`
+# of `ShiftingHaftu`
+function mean_velocity_correction(system, velocity_correction)
+    NDIMS = ndims(system)
+    momentum = zero(SVector{NDIMS, eltype(system)})
+    total_mass = zero(eltype(system))
+    for particle in each_integrated_particle(system)
+        mass = hydrodynamic_mass(system, particle)
+        momentum += mass * extract_svector_flat(velocity_correction, Val(NDIMS), particle)
+        total_mass += mass
+    end
+
+    return momentum / total_mass
 end
 
 # The neighbor velocity `v_b` in the velocity correction of Eq. 37.
