@@ -263,15 +263,21 @@ unless seeds are given.
    at 0.005 running (seeds 0, 1). Decided for E1 and E2: 0.5 / 100. E3: cost and accuracy of 0.5 /
    100 against 1 / 20 measured with refined D20 to t = 20 (`~/e3_shift/theta`, I and I100
    concurrently, running since about 17:05, about 5 h); then the user decides.
-7. E2 measure (OPEN, user): the L2 over 0.2 < x < 0.8 contains a part that grows along x, so it
-   depends on the channel length. In uniform runs that growth is weak compressibility (correction
-   of the interface study, `INTERFACE.md` 16:30); refined runs grow faster (long box 2.7 times, fine
-   walls about 6 times), cause open. Options: the excess over uniform per x from `x_profile.csv`
-   next to the L2, or a fixed window behind the box. Postprocessing only.
+7. **Decided (user, 2026-12-01): E2 measure unchanged.** The velocity L2 over 0.2 < x < 0.8 stays
+   the main number, plus one sentence in the thesis text that the refined runs' excess error builds
+   up along the channel. Reason: the growth along x in uniform runs is weak compressibility
+   (correction of the interface study, `INTERFACE.md` 16:30) and is in all runs alike; the faster
+   growth of the refined runs (long box 2.7 times, fine walls about 6 times, cause open) is part of
+   the error the refinement adds, which the L2 measures; all runs share the channel and the region,
+   so the comparison is fair. `x_profile.csv` is written anyway; no figure planned.
 8. **Done: E3 crash of F.** F builds up light particles (below half the fine mass) and lets them
    cluster: 1602 at the crash, 155 in one cell; I 78 and psteq 157 at t = 20, worst cell 52 in both.
    No sign for I at D20 (`refinement/debug-shift` `SHIFT_AMOUNT.md`, 2026-12-01 16:45). Proposed: log
    the number of light particles in the E3 metrics, for the longer and finer runs.
+   F's runs: the original transfer run crashed at t ≈ 17.97 (its numbers up to t = 17.9 are in
+   `SHIFT_AMOUNT.md`, 2026-12-01 11:45); the diagnostic rerun (`~/e3_shift/debugF`) reproduced the
+   crash bit for bit and ended at 16:45 (exit code 1 in `logs/launcher.log`). F is dropped, so it was
+   not run again; no F run is going.
 9. E1 check with the final settings (θ 0.5 / 100, `conserve_momentum`, gradient) running. Then
    commit both `run.jl`, freeze, and the final E1/E2 runs.
 
@@ -372,3 +378,4 @@ not recorded. Branches: `tgv` = `refinement/debug-tgv`, `pois` = `refinement/deb
 | 2026-12-01 | `ee083ac` out (reverted, `d0a92c9`); to be reverted on `refinement/benchmark` too (user) | E2 box seeds 0-2: +10%, spread 13 times larger; E1 no effect; section 5, item 4 |
 | 2026-12-01 | `conserve_momentum` (`a9a93d9`) on in E1 only, off in E2/E3; remaining drift reported as a limitation | user; section 5, item 3 |
 | 2026-12-01 | θ = 0.5, 100 iterations in E1 and E2 (most accurate result); E3 after its cost measurement | user; E2 box at 0.01: θ = 1 with 20 is 8.5% worse; section 5, item 6 |
+| 2026-12-01 | E2 measure: L2 over 0.2 < x < 0.8 unchanged, the build-up along x as a caveat in the text, no figure | user; section 5, item 7 |
