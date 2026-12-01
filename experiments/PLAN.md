@@ -312,6 +312,21 @@ decision, `PROVENANCE.md` for the thesis numbers. The old scratchpads are copied
    about 14 variants with predictions (e.g. a boundary spacing above `max_spacing` is expected to fail
    silently). Branch `refinement/interface-robustness` (worktree `~/interface`), plan and log in
    `dev/interface/INTERFACE.md`. Runs possibly on the user's laptop while the server is booked.
+8. What `conserve_momentum` is (2026-12-01, for the thesis text; used in E1 only). It fixes the
+   symptom, not the cause. Physical part: in a periodic box without forces the total momentum must
+   not change, and the option enforces this constraint. Symptom part: the error is created locally;
+   near the transition the velocity correction of Eq. 37 (v + ∇v · δx after the refinement shift)
+   is biased in one direction, since its pair terms `V_b (v_b - v_a) ∇W_ab ⋅ δr_a` are not
+   antisymmetric. The option measures the net momentum of the correction and subtracts it evenly
+   from every particle of the system: the particles near the transition keep their biased
+   correction, all others get an equal and opposite nudge they shouldn't get, and only the global
+   sum is right. With inflow, outflow or moving walls the total momentum isn't constant, so it is
+   wrong there (off in E2 and E3). Thesis wording: "a global correction that removes the net
+   momentum of Eq. 37 in the periodic case". Future work (fix of the cause): a conservative form of
+   Eq. 37, e.g. an antisymmetric pair form in which whatever one particle gains its neighbor loses,
+   as in the momentum equation; a new formulation that needs its own consistency check, not before
+   the freeze. The remaining drift (the average pressure term of EDAC, also not antisymmetric) is
+   reported as a limitation of E1.
 
 ## 8. Decision log
 
