@@ -218,44 +218,62 @@ To decide before the freeze (OPEN):
 - `ee083ac` (average pressure over the pairs in support, only on `refinement/benchmark` so far);
 - the load balancing (`0d0d1cc`), already on `refinement/benchmark` and `main`.
 
-**Pre-freeze to-do list (2026-12-01).** Decided: shifting setting I (F dropped); both E2 series in
-the thesis (refined at the walls and the box); `ee083ac`, `split_velocity_gradient` (on, pending
-check 4) and the load balancing in the frozen code; the load balancing is not for
-`refinement/main` (`996fff6` removed there, it was never pushed). Done: ported here as `04887cf`
-(`ee083ac`), `77ad198` (`ace7011`), `d529379` (`0d0d1cc`, conflict: no `search_radius` keyword here).
-Checks run from `refinement/debug-shift` (S1 driver) or from this branch (`run.jl`, profile `check`).
-1. Full unit tests of this branch against its base `25c7823`, same environment (local
-   PointNeighbors `4842a89`): no new failures. Running.
-2. E1 `run.jl` (uncommitted): the thesis-plan rewrite `0fe492b` of `refinement/debug-tgv` with I,
-   the gradient (`--gradient=off`: prefix `nograd_`) and a profile `check` (n = 40). The check
-   reproduces S1's I run with its driver within about 3 % (B0 1.041 against D 1.068 % at t = 1);
-   whether the output interval (0.025 against 0.05) explains the difference: running.
-3. **Momentum drift with I (new).** All refined S1 TGV runs removed the drift by hand (`drift=all`
-   of `drift_test.jl`); E1's `run.jl` doesn't. Without it, I at n = 40 (seed 1) has L2 1.068 / box
-   1.361 % at t = 1 against 0.749 / 0.809 %; the mean velocity at the end is 0.4 % of the rms
-   velocity, and the box is about 1.4 times the uniform run (stop rule: 1.1). So `conserve_momentum`
-   is open again: run with `conserve_momentum=true` (I, n = 40) running; if it helps, port `7f80207`
-   (only on the debug branches). E2/E3: whether the drift matters there is not measured.
-4. Effect of `ee083ac` and of the gradient in E1 with I: `run.jl --profile=check` on this branch,
-   `--gradient=off` and on, plus the uniform run (unchanged expected).
-5. E2 `run.jl` (uncommitted): both series, I, the gradient, uniform runs with the default PST, the
-   box series from `variants.jl` (`coarsebc=true`), `x_profile.csv` per run; the example has its own
-   variable for the PST (`trixi_include` replaces every keyword `shifting_technique`). Check: box
-   0.01 / 0.005 against S1 (0.210 %, spread 0.003; not bit for bit, the dev driver steps the
-   integrator itself; includes `ee083ac`, which S1 didn't have).
-6. One θ / iteration setting for E1-E3: E2 box with I at θ = 1, 20 iterations against S1's θ = 0.5,
-   100 iterations (`dev/debug_poiseuille/jobs_s1_e2_theta.txt` on `refinement/debug-shift`: 0.01
-   seeds 0-2, 0.005 seeds 0-1). Agree within the seed spread: θ = 1, 20 everywhere; else 0.5, 100
-   everywhere.
-7. E2 measure (OPEN, user): the error builds up along x in every run (hand-off of the interface
-   study, `dev/interface/INTERFACE.md` 13:40 and 14:35 on `refinement/interface-robustness`), so the
-   L2 over 0.2 < x < 0.8 depends on the channel length. Options: the build-up rate per x from
-   `x_profile.csv` next to the L2, or a fixed window behind the box. Postprocessing only, doesn't
-   block the freeze.
-8. E3 crash of F (cell list full after splitting, t ≈ 17.97): diagnostic rerun in
-   `~/e3_shift/debugF`, identical to the original so far. If the cause is in the splitting, I can
-   hit it in the longer or finer E3 runs, and it needs a fix before the freeze.
-9. Then commit both `run.jl`, freeze, and do the final E1/E2 runs.
+**Pre-freeze to-do list (2026-12-01, state 17:15).** Decided (user): shifting setting I (F
+dropped); both E2 series in the thesis (refined at the walls and the box); θ = 0.5 with 100
+iterations (the package defaults) in E1 and E2, E3 decided after its cost measurement (item 6);
+`conserve_momentum` on in E1 only, off in E2 and E3 (default off), the remaining drift reported
+as a limitation; `split_velocity_gradient` on; load balancing in the frozen code, not on
+`refinement/main` (`996fff6` removed there, never pushed); `ee083ac` out (reverted, item 4).
+Commits here: `77ad198` (`ace7011`, gradient), `d529379` (`0d0d1cc`, load balancing; conflict: no
+`search_radius` keyword here), `04887cf` + revert `d0a92c9` (`ee083ac`), `a9a93d9` (`7f80207`,
+`conserve_momentum`). Checks from `refinement/debug-shift` (S1 drivers, scratch worktrees) or
+`run.jl --profile=check` here. Numbers: I, n = 40 (E1) or box 0.01 / 0.005 (E2), one run each
+unless seeds are given.
+1. **Done.** Unit tests of this branch (before the revert and the `conserve_momentum` port) against
+   its base `25c7823`, local PointNeighbors `4842a89`: the same 11 failures in both (TLSPH rotation,
+   surface normals, signed distance of the point cloud), so older than the ports; 37 more passes
+   (the new tests). `conserve_momentum`'s port: refinement shifting tests 109/109.
+2. **Done.** E1 `run.jl` (uncommitted): the thesis-plan rewrite `0fe492b` of `refinement/debug-tgv`
+   with I, the gradient (`--gradient=off`: prefix `nograd_`) and a profile `check` (n = 40). With
+   the same output interval it reproduces S1's driver bit for bit (base `src`, gradient off); the
+   output interval alone (0.025 against 0.05) changes L2 at t = 1 by 0.03 pp and the box by 0.09
+   pp (tstops), which is the noise of one run. The uniform run reproduces the old E1 run bit for
+   bit.
+3. **Momentum drift with I (decided: limitation).** All refined S1 TGV runs removed the drift by
+   hand (`drift=all` of `drift_test.jl`), so S1's E1 numbers hide it; S1's choice of I stands (same
+   treatment for all settings). Without it, L2 / box at t = 1: 1.068 / 1.361% (removed by hand
+   0.749 / 0.809%, uniform 1.184 / 0.970%), mean velocity at the end 0.39% of the rms velocity.
+   `conserve_momentum`: 0.950 / 1.187%, 0.29%. It is a global correction (subtracts the net
+   momentum of Eq. 37 evenly from all particles), not a local fix; a conservative form of Eq. 37
+   would be the fix of the cause. The rest of the drift is the average pressure term of EDAC.
+4. **Done: `ee083ac` reverted.** E1: no effect beyond the noise (1.041 / 1.268 without, 1.058 /
+   1.215% with). E2 box, S1 driver, seeds 0-2: 0.2104% (spread 0.003) without, 0.2318% (spread
+   0.041) with. Gradient in E1: box 1.215 -> 1.067% (a bit above the noise). TODO on
+   `refinement/benchmark` (user): revert it there too (note in `benchmarks/PLAN.md`, `a8c863c` of
+   the benchmarks repository).
+5. **Done.** E2 `run.jl` (uncommitted): both series, I, the gradient, uniform runs with the default
+   PST, the box series from `variants.jl` (`coarsebc=true`), `x_profile.csv` per run (with v_x-only
+   column); the example has its own variable for the PST (`trixi_include` replaces every keyword
+   `shifting_technique`); `postprocess.jl --case=box`. Deterministic (repeat bit for bit). Box
+   0.01 / 0.005: S1 driver 0.2118%, `run.jl` on S1's `src` 0.2182% (v_x only, pooled; +3%, time
+   stepping), on this branch with `ee083ac` 0.2289%. `v_l2` (with v_y, per sample) is about 0.008 pp
+   above the v_x-only measure.
+6. θ / iterations. E2 box, I, θ = 1 with 20 against 0.5 with 100 (S1): at 0.01 0.2282% (seeds
+   0.2317 / 0.2283 / 0.2246) against 0.2104%, +8.5%, no faster (wall 893-944 against 922-1071 s);
+   at 0.005 running (seeds 0, 1). Decided for E1 and E2: 0.5 / 100. E3: cost and accuracy of 0.5 /
+   100 against 1 / 20 measured with refined D20 to t = 20 (`~/e3_shift/theta`, I and I100
+   concurrently, running since about 17:05, about 5 h); then the user decides.
+7. E2 measure (OPEN, user): the L2 over 0.2 < x < 0.8 contains a part that grows along x, so it
+   depends on the channel length. In uniform runs that growth is weak compressibility (correction
+   of the interface study, `INTERFACE.md` 16:30); refined runs grow faster (long box 2.7 times, fine
+   walls about 6 times), cause open. Options: the excess over uniform per x from `x_profile.csv`
+   next to the L2, or a fixed window behind the box. Postprocessing only.
+8. **Done: E3 crash of F.** F builds up light particles (below half the fine mass) and lets them
+   cluster: 1602 at the crash, 155 in one cell; I 78 and psteq 157 at t = 20, worst cell 52 in both.
+   No sign for I at D20 (`refinement/debug-shift` `SHIFT_AMOUNT.md`, 2026-12-01 16:45). Proposed: log
+   the number of light particles in the E3 metrics, for the longer and finer runs.
+9. E1 check with the final settings (θ 0.5 / 100, `conserve_momentum`, gradient) running. Then
+   commit both `run.jl`, freeze, and the final E1/E2 runs.
 
 ## 6. Reproducibility
 
@@ -336,3 +354,6 @@ not recorded. Branches: `tgv` = `refinement/debug-tgv`, `pois` = `refinement/deb
 | 2026-11-30 | a check that throws only for setups that fail silently today is a bug fix, not an opt-in option (exception to section 2, "Code changes"); with a test, also on `refinement/benchmark` | choice |
 | 2026-12-01 | PST operator: I and F ×1 kept for now (section 5); F ×3, I′ and the Haftu-like strong PST with the nudge dropped; S1 closed. Ported here as `27aaa3e`, `88524dc`, `2005c0f` (opt-in, default unchanged bit for bit), not to `refinement/benchmark` | `refinement/debug-shift`: `dev/debug_shift/README.md` (report, run IDs), `f479d40` (run records, E3 runs psteq/I/F); E3's F crash under diagnosis (`~/e3_shift/debugF`) |
 | 2026-12-01 | pre-freeze: setting I only (F dropped), both E2 series in the thesis, `ee083ac` + `split_velocity_gradient` + load balancing ported here (`04887cf`, `77ad198`, `d529379`); load balancing not for `refinement/main` | user; to-do list in section 5 |
+| 2026-12-01 | `ee083ac` out (reverted, `d0a92c9`); to be reverted on `refinement/benchmark` too (user) | E2 box seeds 0-2: +10%, spread 13 times larger; E1 no effect; section 5, item 4 |
+| 2026-12-01 | `conserve_momentum` (`a9a93d9`) on in E1 only, off in E2/E3; remaining drift reported as a limitation | user; section 5, item 3 |
+| 2026-12-01 | θ = 0.5, 100 iterations in E1 and E2 (most accurate result); E3 after its cost measurement | user; E2 box at 0.01: θ = 1 with 20 is 8.5% worse; section 5, item 6 |
