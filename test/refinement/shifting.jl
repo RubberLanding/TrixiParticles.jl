@@ -464,7 +464,7 @@
         # The densities are perturbed, so that the weights `m_b / (2 ρ_0)` and
         # `m_b / (ρ_a + ρ_b)` differ.
         @testset "Shifting Velocity with the Equilibrium of Eq. 15" begin
-            function perturbed_system(shifting)
+            function perturbed_system(shifting; perturbation=0.02)
                 fluid_system = edac(fluid; density_calculator=ContinuityDensity(),
                                     buffer_size=nothing, particle_refinement=refinement,
                                     shifting_technique=shifting)
@@ -477,13 +477,15 @@
                 for particle in TrixiParticles.eachparticle(system)
                     TrixiParticles.set_particle_density!(v, system, particle,
                                                          reference_density *
-                                                         (1 + 0.02 * sin(particle)))
+                                                         (1 + perturbation *
+                                                              sin(particle)))
                 end
                 return system, v, u, v_ode, u_ode, semi
             end
 
-            function delta_v(shifting)
-                system, v, u, v_ode, u_ode, semi = perturbed_system(shifting)
+            function delta_v(shifting; perturbation=0.02)
+                system, v, u, v_ode, u_ode, semi = perturbed_system(shifting;
+                                                                    perturbation)
                 TrixiParticles.update_shifting_inner!(system, shifting, v, u, v_ode, u_ode,
                                                       semi)
                 return copy(system.cache.delta_v)
@@ -500,6 +502,21 @@
             @test any(!iszero, shift)
             @test isapprox(shift, particle_spacing / 2 * delta_v_haftu, rtol=1e-12)
             @test !isapprox(shift, particle_spacing / 2 * delta_v_sun, rtol=1e-3)
+
+            # `haftu_tensile_term=false`: the weights of Eq. 15 with the tensile term of
+            # Sun et al. With the reference density everywhere, both weights agree, so it is
+            # the shifting velocity of Sun et al. With perturbed densities, it differs from
+            # both: the weights differ from Sun et al., the tensile term from Eq. 15.
+            weights_haftu = ParticleShiftingTechnique(haftu_density=reference_density,
+                                                      haftu_tensile_term=false)
+            @test isapprox(delta_v(weights_haftu; perturbation=0),
+                           delta_v(ParticleShiftingTechnique(); perturbation=0),
+                           rtol=1e-12)
+            @test !isapprox(delta_v(weights_haftu; perturbation=0),
+                            delta_v(shifting; perturbation=0), rtol=1e-3)
+            @test !isapprox(delta_v(weights_haftu), delta_v_sun, rtol=1e-3)
+            @test !isapprox(delta_v(weights_haftu), delta_v_haftu, rtol=1e-3)
+            @test_throws ArgumentError ParticleShiftingTechnique(haftu_tensile_term=false)
         end
     end
 
