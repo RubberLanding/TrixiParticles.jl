@@ -476,15 +476,12 @@ function update_average_pressure!(system, ::Val{true}, v_ode, u_ode, semi)
             neighbor_coords = current_coordinates(u_neighbor_system, neighbor_system)
 
             # Loop over all pairs of particles and neighbors within the kernel cutoff.
-            # With variable smoothing lengths, these are the pairs within the larger of
-            # both compact supports, as in the other loops, and not all pairs within the
-            # search radius, which is the compact support of the largest smoothing length.
-            foreach_symmetric_point_neighbor(system, neighbor_system, system_coords,
-                                             neighbor_coords, semi;
-                                             points=each_integrated_particle(system)) do particle,
-                                                                                         neighbor,
-                                                                                         pos_diff,
-                                                                                         distance
+            foreach_point_neighbor(system, neighbor_system, system_coords, neighbor_coords,
+                                   semi;
+                                   points=each_integrated_particle(system)) do particle,
+                                                                               neighbor,
+                                                                               pos_diff,
+                                                                               distance
                 pressure_average[particle] += current_pressure(v_neighbor_system,
                                                                neighbor_system, neighbor)
                 neighbor_counter[particle] += 1
