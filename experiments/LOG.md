@@ -13,3 +13,15 @@ Did: decided with the user that `e3_vortex_street` stays the coordinator's topic
 Runs: none
 Result: `~/shared-rules/INDEX.md` and `AGENTS.md` updated; the E3 code still comes back to this branch as in `PLAN.md` section 3
 For: debug_vortex_street, debug_shift
+
+## 2026-12-02 15:48 · 371bac1e · Keep the records off public remotes; reproduction repository
+Did: found that the fork `github.com/RubberLanding/TrixiParticles.jl` and `github.com/RubberLanding/refinement-benchmarks` are public. The fork holds no records yet (last pushes Nov 19-23); the benchmarks repo holds its plan and results, pushed up to 4 commits before `a8c863c`. Installed a `pre-push` hook in the shared git directory that refuses commits touching records for the GitHub remotes (tested: `experiments`, `debug-tgv`, `debug-shift` refused; `benchmark`, `gpu-compat`, `main` pass), and one in the benchmarks repo that refuses every push to GitHub. Removed the upstream of `refinement/experiments` and `refinement/debug-tgv`. Added the "Git" section to the shared rules, item 10 (reproduction repository) to `PLAN.md` section 5, and two lines to the decision log
+Runs: none
+Result: no accidental push can publish records. Open: make `refinement-benchmarks` private (user, on GitHub), the private backup remote, the paths in public run records (later)
+For: benchmarks, all topics
+
+## 2026-12-02 15:55 · 371bac1e · Backup remote
+Did: added the remote `backup` = `github.com/RubberLanding/refinement-backup` (private, created by the user) to the shared git directory. `remote.pushDefault=backup`, `refinement/main` keeps pushing to `origin`. The pre-push hook now matches exactly the public fork and `trixi-framework`
+Runs: none
+Result: Claude's shell has no GitHub login, so the user does the first push from VS Code's terminal. `refinement-benchmarks` was still public at 15:50; its push block stays
+For: all topics

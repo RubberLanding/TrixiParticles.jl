@@ -279,11 +279,34 @@ unless seeds are given.
    crash bit for bit and ended at 16:45 (exit code 1 in `logs/launcher.log`). F is dropped, so it was
    not run again; no F run is going.
 9. E1 check with the final settings (θ 0.5 / 100, `conserve_momentum`, gradient) running. Then
-   commit both `run.jl`, freeze, and the final E1/E2 runs.
+   commit both `run.jl`, freeze, and the final E1/E2 runs (from the export of item 10).
+10. **Reproduction repository (decided by the user, 2026-12-02).** What other people get to
+    reproduce the main results: a new public repository, not a branch of the public fork,
+    generated from the frozen commit. **The export comes before the thesis runs**, because
+    they run from the exported files (`REPRODUCIBILITY.md` rule 4), so the code that ran and the
+    published code can't differ. To-dos:
+    - export script (internal, on this branch), with an explicit list of included paths: the
+      TrixiParticles source at the frozen commit (including the refinement code that doesn't go
+      upstream), the refinement examples, `experiments/common/`, `run.jl` and `postprocess.jl`
+      of E1-E3, the benchmark scripts behind the numbers of the performance chapter (user,
+      2026-12-02), the run environment (`Project.toml`, `Manifest.toml`), `PROVENANCE.md`, the
+      small results of the tier 1 runs, a README on how to reproduce. Left out: `dev/`, plans,
+      logs, reports, `transition/`, `AGENTS.md`, the development history;
+    - fresh history: one commit per release (a tag for the thesis version); the commit message
+      names the internal commit it was exported from;
+    - PointNeighbors `4842a89` is only on upstream's `ef/tree-parallel`: include a copy (as
+      `~/e3_reference` does) or get the commit tagged upstream;
+    - large data (the E3 reference) to Zenodo, linked from the README;
+    - check: clone the published repository into an empty folder, run `--profile=check`,
+      compare the numbers;
+    - LATER (user): the run records contain absolute paths, the host name and the username;
+      decide whether the export removes them;
+    - name and host of the repository: open.
 
 ## 6. Reproducibility
 
-See `REPRODUCIBILITY.md` (agreed 2026-11-28): tiers (thesis numbers, evidence for a decision,
+See `~/shared-rules/REPRODUCIBILITY.md` (agreed 2026-11-28, shared by all workspaces since
+2026-12-02): tiers (thesis numbers, evidence for a decision,
 exploration), one layout on all branches, run records written automatically by
 `common/provenance.jl` (the harness does it for every run), short reports with one section per
 decision, `PROVENANCE.md` for the thesis numbers. The old scratchpads are copied to
@@ -379,3 +402,5 @@ not recorded. Branches: `tgv` = `refinement/debug-tgv`, `pois` = `refinement/deb
 | 2026-12-01 | `conserve_momentum` (`a9a93d9`) on in E1 only, off in E2/E3; remaining drift reported as a limitation | user; section 5, item 3 |
 | 2026-12-01 | θ = 0.5, 100 iterations in E1 and E2 (most accurate result); E3 after its cost measurement | user; E2 box at 0.01: θ = 1 with 20 is 8.5% worse; section 5, item 6 |
 | 2026-12-01 | E2 measure: L2 over 0.2 < x < 0.8 unchanged, the build-up along x as a caveat in the text, no figure | user; section 5, item 7 |
+| 2026-12-02 | Records (plans, logs, reports, run records) are committed on the development branches but never pushed to a public remote; `refinement/main` gets package code only, by cherry-pick | user, choice; `~/shared-rules/AGENTS.md`, "Git" |
+| 2026-12-02 | Reproduction repository: new public repo exported from the frozen commit, thesis runs from the export, benchmark scripts of the performance chapter included | user, choice; section 5, item 10 |
