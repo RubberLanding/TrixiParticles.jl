@@ -25,3 +25,9 @@ Did: added the remote `backup` = `github.com/RubberLanding/refinement-backup` (p
 Runs: none
 Result: Claude's shell has no GitHub login, so the user does the first push from VS Code's terminal. `refinement-benchmarks` was still public at 15:50; its push block stays
 For: all topics
+
+## 2026-12-02 16:18 · 371bac1e · Three E3 decisions from S1
+Did: recorded the user's decisions from `debug_shift` in the decision log and in `PLAN.md` section 5: E3 θ = 1 / 20 (item 6 closed); setting I in E3, F as a valid alternative in the thesis text only; cell capacity factor 4 -> 7 (new item 11). Checked the cited report sections, log entries and `f_crash_check.py` on `refinement/debug-shift`, and the constant (`src/refinement/refinement.jl:148` here, `:137` on `refinement/benchmark`)
+Runs: none; waiting for `~/e3_shift/capF` (factor 7) to pass t ≈ 18
+Result: pending. Then: change the constant here, `--profile=check` of E1 and E2 (expected bit for bit), port to `refinement/benchmark`
+For: debug_shift, e3_vortex_street, benchmarks

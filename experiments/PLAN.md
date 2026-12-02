@@ -202,7 +202,8 @@ To decide before the freeze (OPEN):
   E3 consequence: `run.jl` and `reference_run.jl` on `refinement/debug-vortex-street` still set
   `pst_equilibrium=true` (only refined runs use it), and the uniform reference runs the default PST
   with the momentum term on. Whether the reference stays valid depends on the chosen PST.
-- θ and the iterations of the refinement shifting (H3). Superseded part: both time boxes recommended
+- **Decided 2026-12-02 (item 6): θ = 0.5 / 100 in E1 and E2, θ = 1 / 20 in E3.** θ and the
+  iterations of the refinement shifting (H3). Superseded part: both time boxes recommended
   `pst_equilibrium=true`, as the smaller of two known errors (clarified 2026-11-29, see
   `transition/HYPOTHESES.md`, "Common"): it was added (`4f0a8d6` on `server/pst-equilibrium`,
   2026-11-17, density next to walls with `ContinuityDensity`; ported as `b8a4e7f`/`b689757`,
@@ -219,8 +220,10 @@ To decide before the freeze (OPEN):
 - the load balancing (`0d0d1cc`), already on `refinement/benchmark` and `main`.
 
 **Pre-freeze to-do list (2026-12-01, state 17:15).** Decided (user): shifting setting I (F
-dropped); both E2 series in the thesis (refined at the walls and the box); θ = 0.5 with 100
-iterations (the package defaults) in E1 and E2, E3 decided after its cost measurement (item 6);
+dropped from the runs; 2026-12-02: F is presented in the thesis as a valid alternative with its own
+caveats, not run in E3's studies); both E2 series in the thesis (refined at the walls and the box);
+θ = 0.5 with 100 iterations (the package defaults) in E1 and E2, θ = 1 with 20 in E3 (2026-12-02,
+item 6); the cell capacity covers a full split, factor 4 -> 7 (2026-12-02, item 11);
 `conserve_momentum` on in E1 only, off in E2 and E3 (default off), the remaining drift reported
 as a limitation; `split_velocity_gradient` on; load balancing in the frozen code, not on
 `refinement/main` (`996fff6` removed there, never pushed); `ee083ac` out (reverted, item 4).
@@ -258,7 +261,12 @@ unless seeds are given.
    0.01 / 0.005: S1 driver 0.2118%, `run.jl` on S1's `src` 0.2182% (v_x only, pooled; +3%, time
    stepping), on this branch with `ee083ac` 0.2289%. `v_l2` (with v_y, per sample) is about 0.008 pp
    above the v_x-only measure.
-6. θ / iterations. E2 box, I, θ = 1 with 20 against 0.5 with 100 (S1): at 0.01 0.2282% (seeds
+6. **Decided (user, 2026-12-02): E3 uses θ = 1 with 20 iterations; E1 and E2 keep 0.5 / 100.**
+   E3 result (`refinement/debug-shift` at `f060eff`: `dev/debug_shift/README.md`, "Is θ = 0.5 with 100
+   iterations worth its cost in E3?"; log `SHIFT_AMOUNT.md` 2026-12-02 12:40): at D20, ratio 2,
+   I100 is not more accurate than I (Cd / Cl amplitude / St +3.9 / +4.0 / −0.9 % against +3.6 /
+   +2.4 / −0.8 %) and costs 22 % more wall time; one run each. The measurement:
+   θ / iterations. E2 box, I, θ = 1 with 20 against 0.5 with 100 (S1): at 0.01 0.2282% (seeds
    0.2317 / 0.2283 / 0.2246) against 0.2104%, +8.5%, no faster (wall 893-944 against 922-1071 s);
    at 0.005 running (seeds 0, 1). Decided for E1 and E2: 0.5 / 100. E3: cost and accuracy of 0.5 /
    100 against 1 / 20 measured with refined D20 to t = 20 (`~/e3_shift/theta`, I and I100
@@ -278,6 +286,11 @@ unless seeds are given.
    `SHIFT_AMOUNT.md`, 2026-12-01 11:45); the diagnostic rerun (`~/e3_shift/debugF`) reproduced the
    crash bit for bit and ended at 16:45 (exit code 1 in `logs/launcher.log`). F is dropped, so it was
    not run again; no F run is going.
+   **Corrected 2026-12-02** (`refinement/debug-shift` at `f060eff`: `SHIFT_AMOUNT.md`, "Correction
+   of 16:45"; `f_crash_check.py`): the
+   crash is a burst, not a build-up. One refinement call split 22 of a cell's 27 particles into 7
+   each, 155 particles against a capacity of about 152. I and psteq carry the same worst case at
+   t = 20. Fix: item 11.
 9. E1 check with the final settings (θ 0.5 / 100, `conserve_momentum`, gradient) running. Then
    commit both `run.jl`, freeze, and the final E1/E2 runs (from the export of item 10).
 10. **Reproduction repository (decided by the user, 2026-12-02).** What other people get to
@@ -302,6 +315,18 @@ unless seeds are given.
     - LATER (user): the run records contain absolute paths, the host name and the username;
       decide whether the export removes them;
     - name and host of the repository: open.
+11. **Cell capacity for a full split (decided by the user, 2026-12-02; to implement here).**
+    `REFINEMENT_POINTS_PER_CELL_FACTOR` 4 -> 7 (`src/refinement/refinement.jl:148`), for every
+    setting: 7 is the number of particles a 2D hexagonal split makes. At E3's ratio 2 a fluid cell
+    then holds about 265 particles instead of 152. To-dos:
+    - wait for the check run `~/e3_shift/capF` (factor 7) to pass t ≈ 18 (expected around
+      17:30-18:00 on 2026-12-02; the S1 session reports), then change the constant here;
+    - the constant only sizes the cell lists, so with `SerialUpdate()` results should stay the
+      same bit for bit: confirm with `--profile=check` of E1 and E2 (items 2 and 5);
+    - a correctness fix, so it also goes to `refinement/benchmark`
+      (`src/refinement/refinement.jl:137` there);
+    - E3 runs started before the change still have factor 4: runs past t ≈ 18, or at finer
+      resolutions, can hit the same crash.
 
 ## 6. Reproducibility
 
@@ -404,3 +429,6 @@ not recorded. Branches: `tgv` = `refinement/debug-tgv`, `pois` = `refinement/deb
 | 2026-12-01 | E2 measure: L2 over 0.2 < x < 0.8 unchanged, the build-up along x as a caveat in the text, no figure | user; section 5, item 7 |
 | 2026-12-02 | Records (plans, logs, reports, run records) are committed on the development branches but never pushed to a public remote; `refinement/main` gets package code only, by cherry-pick | user, choice; `~/shared-rules/AGENTS.md`, "Git" |
 | 2026-12-02 | Reproduction repository: new public repo exported from the frozen commit, thesis runs from the export, benchmark scripts of the performance chapter included | user, choice; section 5, item 10 |
+| 2026-12-02 | E3 uses θ = 1 with 20 iterations; E1 and E2 keep θ = 0.5 with 100 (closes section 5, item 6) | user; `refinement/debug-shift` at `f060eff`: `dev/debug_shift/README.md` "Is θ = 0.5 with 100 iterations worth its cost in E3?", log `SHIFT_AMOUNT.md` 2026-12-02 12:40. E3 D20 ratio 2: I100 is not more accurate (Cd / Cl amplitude / St +3.9 / +4.0 / −0.9 % against +3.6 / +2.4 / −0.8 %) and costs 22 % more wall time; one run each |
+| 2026-12-02 | E3 runs use setting I. F is presented in the thesis as a valid alternative with its own caveats, not run in E3's studies (refines "F dropped" of 2026-12-01) | user; `refinement/debug-shift` at `f060eff`: `dev/debug_shift/README.md` "Transfer to E3" (justification and caveats) |
+| 2026-12-02 | Cell capacity covers a full split: `REFINEMENT_POINTS_PER_CELL_FACTOR` 4 -> 7 (`src/refinement/refinement.jl:148`), for every setting | user; `refinement/debug-shift` at `f060eff`: log `SHIFT_AMOUNT.md` 2026-12-02 (correction of 16:45), `f_crash_check.py`. F's E3 crash at t ≈ 17.97 was one call splitting 22 of a cell's 27 particles into 7 each (155 particles against a capacity of about 152); I and psteq carry the same worst case at t = 20. Check run `~/e3_shift/capF` (factor 7), result expected around 18:00; section 5, item 11 |
