@@ -1,0 +1,32 @@
+{
+  "max_rss_mb": 1040.18359375,
+  "n_particles_final": 3599,
+  "n_steps_accepted": 4256,
+  "n_steps_rejected": 0,
+  "n_threads": 4,
+  "parameters": {
+    "box_max": [
+      0.65,
+      0.6
+    ],
+    "box_min": [
+      0.25,
+      0.2
+    ],
+    "example": "taylor_green_vortex_2d_refinement.jl",
+    "max_spacing": 0.025,
+    "min_spacing": 0.0125,
+    "particle_spacing": 0.025,
+    "profile": "check",
+    "refined": true,
+    "refinement_spacing_ratio": 1.2,
+    "resolution_ratio": 2.0,
+    "run_name": "refined_n40_80",
+    "shifting": "I",
+    "split_velocity_gradient": true,
+    "t_relax": 0.2
+  },
+  "retcode": "Success",
+  "t_end": 1.0,
+  "wall_time": 926.110036126
+}

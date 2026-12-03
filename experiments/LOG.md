@@ -31,3 +31,20 @@ Did: recorded the user's decisions from `debug_shift` in the decision log and in
 Runs: none; waiting for `~/e3_shift/capF` (factor 7) to pass t ≈ 18
 Result: pending. Then: change the constant here, `--profile=check` of E1 and E2 (expected bit for bit), port to `refinement/benchmark`
 For: debug_shift, e3_vortex_street, benchmarks
+
+## 2026-12-02 17:58 · 371bac1e · Cell capacity factor 7: change and checks
+Did: set `REFINEMENT_POINTS_PER_CELL_FACTOR` to 7 (17:43, with docstring and test; capacity test 15/15 in the `run/` environment). Checks with `--profile=check`, cores 0-11: E1 refined against the existing run of 2026-12-01 17:38 (same `src` `a9a93d9`, same `run.jl`; moved to `cap4_refined_n40_80`); E2 box: a new run with factor 4 (17:36, now `cap4_box_max0.01_min0.005`), then factor 7, queued by `results/check/cap7_after_cap4.sh`. The older E2 check (commit `1518006`) moved to `run2_box_max0.01_min0.005`. S1 reported capF: F with factor 7 reached t = 20, identical up to the crash point (item 11). The E3 reference ended at 17:32 (seg02, retcode Success)
+Runs: E1 `results/check/refined_n40_80` (factor 7), E2 `results/check/cap4_box_max0.01_min0.005` and `box_max0.01_min0.005` (factor 7)
+Result: pending (E1 and E2 factor 7 end around 18:05 and 18:15)
+For: debug_shift, debug_vortex_street, benchmarks
+
+## 2026-12-02 17:59 · 371bac1e · Factor 7 changes no E1 or E2 result
+Did: compared the check runs with factor 4 and 7 (metrics without wall time and memory, `summary.json`, all other output CSVs; each run's stored patch confirms its factor)
+Runs: E1 `20261201-173852` against `20261202-174345`; E2 `20261202-173609` against `20261202-174740`
+Result: identical bit for bit (E1 49 rows, E2 301 rows). Open: commit the code change, port to `refinement/benchmark`
+For: benchmarks, debug_vortex_street
+
+## 2026-12-03 18:15 · 57757842 · Commit the factor 7 and the E1/E2 drivers; evaluate the E1 A/B of item 9
+Did: committed the cell capacity factor 7 (`febfd14`, src + test) and the Poiseuille example (`4c225b6`), each as package code; the E1/E2 drivers, their check results and these records separately. Moved the 20 `grid_t*.csv` of `e1_tgv/results/check` (127 MB) to `~/refinement/archive/refinement-experiments/<run id>/` with `SHA256SUMS` (verified). Port of the factor to `refinement/benchmark` postponed (user). Read the two untracked A/B copies of item 9 against the final-settings check
+Runs: none; read `20261201-173852` (final settings) and the A/B runs `20261201-175736` in `e1_tgv_ab_t05_nocons/` and `e1_tgv_ab_t1_cons/`
+Result: θ = 1 / 20 in E1: velocity box −0.18 pp, pressure box +0.8 pp against 0.5 / 100 (one run each); `PLAN.md` section 5, item 9. Next: the freeze prerequisites (item 10 export, E3's src needs)

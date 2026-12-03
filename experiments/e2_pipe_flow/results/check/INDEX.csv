@@ -1,0 +1,5 @@
+id,started,tier,status,script,args,commit,main_metric,directory
+"20261201-153923_box_max0.01_min0.005","2026-12-01T15:39:23.234","3","done","run.jl","--profile=check --only=box_","151800632+dirty","n_particles_final=8197","box_max0.01_min0.005"
+"20261201-160244_box_max0.01_min0.005","2026-12-01T16:02:44.078","3","done","run.jl","--profile=check --only=box_","151800632+dirty","n_particles_final=8197","box_max0.01_min0.005"
+"20261202-173609_box_max0.01_min0.005","2026-12-02T17:36:09.206","3","done","run.jl","--profile=check --only=box_","7d9eadbbf+dirty","n_particles_final=8209","box_max0.01_min0.005"
+"20261202-174740_box_max0.01_min0.005","2026-12-02T17:47:40.973","3","done","run.jl","--profile=check --only=box_","7d9eadbbf+dirty","n_particles_final=8209","box_max0.01_min0.005"

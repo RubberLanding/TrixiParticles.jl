@@ -11,6 +11,9 @@
 # open boundaries, weighted with the particle volume m/ρ (see E1):
 #   e_L1 = Σ V_a |v_a - v_exact(y_a)| / Σ V_a |v_exact(y_a)|
 #   e_L2 = sqrt(Σ V_a |v_a - v_exact(y_a)|² / Σ V_a |v_exact(y_a)|²)
+# The pressure errors `p_l1`, `p_l2` are the same for |p_a - p_exact(x_a)|, but normalized
+# with the pressure drop G L over the channel. The pressure level is not corrected, since
+# the outflow prescribes it.
 # The pressure gradient is the volume-weighted least-squares slope of p(x) of the particles
 # in the region, which does not depend on the pressure level.
 
@@ -50,8 +53,9 @@ function error_sums(flow, system, v_ode, u_ode, semi)
     u = TP.wrap_u(u_ode, system, semi)
 
     # v_l1 numerator/denominator, v_l2 numerator/denominator, and the sums of the
-    # least-squares fit p = a + b x: Σ V, Σ V x, Σ V x², Σ V p, Σ V x p
-    sums = zeros(9)
+    # least-squares fit p = a + b x: Σ V, Σ V x, Σ V x², Σ V p, Σ V x p, and the
+    # pressure errors p_l1, p_l2
+    sums = zeros(11)
     for particle in TP.each_active_particle(system)
         x = TP.current_coords(u, system, particle)
         in_region(flow, x) || continue
@@ -70,18 +74,22 @@ function error_sums(flow, system, v_ode, u_ode, semi)
         sums[7] += V * x[1]^2
         sums[8] += V * p
         sums[9] += V * x[1] * p
+        sums[10] += V * abs(p - exact_pressure(flow, x))
+        sums[11] += V * (p - exact_pressure(flow, x))^2
     end
 
     slope = (sums[5] * sums[9] - sums[6] * sums[8]) / (sums[5] * sums[7] - sums[6]^2)
 
     return (; v_l1=sums[1] / sums[2], v_l2=sqrt(sums[3] / sums[4]),
+            p_l1=sums[10] / (sums[5] * flow.G * flow.L),
+            p_l2=sqrt(sums[11] / sums[5]) / (flow.G * flow.L),
             dpdx=slope, dpdx_error=(slope + flow.G) / flow.G)
 end
 
 """
     poiseuille_quantities(flow; fluid_index=1)
 
-Errors `v_l1`, `v_l2` in the measurement region, the fitted pressure gradient `dpdx`,
+Errors `v_l1`, `v_l2`, `p_l1`, `p_l2` in the measurement region, the fitted pressure gradient `dpdx`,
 its relative error `dpdx_error` and the exact value `dpdx_exact`.
 """
 function poiseuille_quantities(flow; fluid_index=1)
@@ -105,7 +113,8 @@ function poiseuille_quantities(flow; fluid_index=1)
         return -flow.G
     end
 
-    return (; v_l1=quantity(:v_l1), v_l2=quantity(:v_l2), dpdx=quantity(:dpdx),
+    return (; v_l1=quantity(:v_l1), v_l2=quantity(:v_l2), p_l1=quantity(:p_l1),
+            p_l2=quantity(:p_l2), dpdx=quantity(:dpdx),
             dpdx_error=quantity(:dpdx_error), dpdx_exact)
 end
 
@@ -158,4 +167,59 @@ function profile_snapshot_quantity(flow, output_directory, times; stations, n_po
     end
 
     return (; profile_snapshot=snapshot)
+end
+
+"""
+    x_profile_quantity(flow, output_directory; t_start, n_bins=40, fluid_index=1)
+
+A `PostprocessCallback` quantity that appends, at every output from `t_start` on, one row per
+x bin of width `L / n_bins` over the whole channel to `x_profile.csv`: the sums Σ V, Σ V e_x,
+Σ V |e|², Σ V |v_exact|², Σ V e_x² of the particles in the bin, with e = v - v_exact and
+V = m / ρ.
+Summed over the rows of a bin, `bias = Σ V e_x / Σ V / U_max` and
+`l2 = sqrt(Σ V |e|² / Σ V |v_exact|²)` show how the error builds up along the channel, which
+the L2 over the measurement region adds up (hand-off of the interface study, 2026-12-01).
+Returns `nothing` (no column in the metrics).
+"""
+function x_profile_quantity(flow, output_directory; t_start, n_bins=40, fluid_index=1)
+    file = joinpath(output_directory, "x_profile.csv")
+    # A restarted run appends to a new file
+    rm(file; force=true)
+
+    function x_profile(system, dv_ode, du_ode, v_ode, u_ode, semi, t)
+        TP.system_indices(system, semi) == fluid_index || return nothing
+        t < t_start - 1e-8 && return nothing
+
+        v = TP.wrap_v(v_ode, system, semi)
+        u = TP.wrap_u(u_ode, system, semi)
+        sums = zeros(5, n_bins)
+        for particle in TP.each_active_particle(system)
+            x = TP.current_coords(u, system, particle)
+            0 < x[1] < flow.L || continue
+            bin = clamp(floor(Int, x[1] / flow.L * n_bins) + 1, 1, n_bins)
+
+            V = TP.hydrodynamic_mass(system, particle) /
+                TP.current_density(v, system, particle)
+            v_exact = exact_velocity(flow, x)
+            v_diff = TP.current_velocity(v, system, particle) - v_exact
+            sums[1, bin] += V
+            sums[2, bin] += V * v_diff[1]
+            sums[3, bin] += V * TP.dot(v_diff, v_diff)
+            sums[4, bin] += V * TP.dot(v_exact, v_exact)
+            sums[5, bin] += V * v_diff[1]^2
+        end
+
+        mkpath(output_directory)
+        new_file = !isfile(file)
+        open(file, "a") do io
+            new_file && println(io, "t,x,V,V_ex,V_e2,V_vexact2,V_ex2")
+            for bin in 1:n_bins
+                println(io, join((t, (bin - 0.5) * flow.L / n_bins, sums[:, bin]...), ","))
+            end
+        end
+
+        return nothing
+    end
+
+    return (; x_profile)
 end

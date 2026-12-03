@@ -1,0 +1,437 @@
+{
+  "allocated_bytes": 0,
+  "gc_time_ns": 0,
+  "inner_timers": {
+    "apply postprocess cb": {
+      "allocated_bytes": 560220112,
+      "gc_time_ns": 88935488,
+      "inner_timers": {
+        "update dvdu": {
+          "allocated_bytes": 38665040,
+          "gc_time_ns": 5738562,
+          "inner_timers": {},
+          "max_time_ns": 439324257,
+          "min_time_ns": 16071892,
+          "n_calls": 49,
+          "time_ns": 1311151165,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "update systems and nhs": {
+          "allocated_bytes": 331632,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 15023369,
+          "min_time_ns": 1826440,
+          "n_calls": 49,
+          "time_ns": 628840401,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "~apply postprocess cb~": {
+          "allocated_bytes": 494048264,
+          "gc_time_ns": 67114553,
+          "inner_timers": {},
+          "max_time_ns": 0,
+          "min_time_ns": 0,
+          "n_calls": 48,
+          "time_ns": 4882243414,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        }
+      },
+      "max_time_ns": 3256649062,
+      "min_time_ns": 29282705,
+      "n_calls": 49,
+      "time_ns": 6901977629,
+      "total_allocated_bytes": 533044936,
+      "total_time_ns": 6822234980
+    },
+    "drift!": {
+      "allocated_bytes": 21070752,
+      "gc_time_ns": 0,
+      "inner_timers": {},
+      "max_time_ns": 6002792,
+      "min_time_ns": 1630,
+      "n_calls": 38733,
+      "time_ns": 165674121,
+      "total_allocated_bytes": 0,
+      "total_time_ns": 0
+    },
+    "kick!": {
+      "allocated_bytes": 319161920,
+      "gc_time_ns": 22362456,
+      "inner_timers": {
+        "reset ∂v/∂t": {
+          "allocated_bytes": 1239456,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 6002311,
+          "min_time_ns": 1010,
+          "n_calls": 38733,
+          "time_ns": 77220741,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "system interaction": {
+          "allocated_bytes": 96677792,
+          "gc_time_ns": 5824139,
+          "inner_timers": {
+            "fluid1-fluid1": {
+              "allocated_bytes": 86761920,
+              "gc_time_ns": 0,
+              "inner_timers": {},
+              "max_time_ns": 10855787,
+              "min_time_ns": 3869470,
+              "n_calls": 38733,
+              "time_ns": 162939983859,
+              "total_allocated_bytes": 0,
+              "total_time_ns": 0
+            },
+            "~system interaction~": {
+              "allocated_bytes": 9915872,
+              "gc_time_ns": 5824139,
+              "inner_timers": {},
+              "max_time_ns": 0,
+              "min_time_ns": 0,
+              "n_calls": 38733,
+              "time_ns": 79680300,
+              "total_allocated_bytes": 0,
+              "total_time_ns": 0
+            }
+          },
+          "max_time_ns": 22503511,
+          "min_time_ns": 3870440,
+          "n_calls": 38733,
+          "time_ns": 163019664159,
+          "total_allocated_bytes": 96677792,
+          "total_time_ns": 163019664159
+        },
+        "update systems and nhs": {
+          "allocated_bytes": 221244096,
+          "gc_time_ns": 16538317,
+          "inner_timers": {
+            "compute average pressure": {
+              "allocated_bytes": 28507488,
+              "gc_time_ns": 2880288,
+              "inner_timers": {},
+              "max_time_ns": 21756210,
+              "min_time_ns": 1377398,
+              "n_calls": 38733,
+              "time_ns": 58874605500,
+              "total_allocated_bytes": 0,
+              "total_time_ns": 0
+            },
+            "compute beta": {
+              "allocated_bytes": 66310896,
+              "gc_time_ns": 10683464,
+              "inner_timers": {},
+              "max_time_ns": 27384249,
+              "min_time_ns": 1848259,
+              "n_calls": 38733,
+              "time_ns": 77933815580,
+              "total_allocated_bytes": 0,
+              "total_time_ns": 0
+            },
+            "compute density": {
+              "allocated_bytes": 45240144,
+              "gc_time_ns": 0,
+              "inner_timers": {},
+              "max_time_ns": 5911509,
+              "min_time_ns": 1649044,
+              "n_calls": 38733,
+              "time_ns": 71414994111,
+              "total_allocated_bytes": 0,
+              "total_time_ns": 0
+            },
+            "deactivate out of bounds particle": {
+              "allocated_bytes": 31606128,
+              "gc_time_ns": 0,
+              "inner_timers": {},
+              "max_time_ns": 5997141,
+              "min_time_ns": 8100,
+              "n_calls": 38733,
+              "time_ns": 371292769,
+              "total_allocated_bytes": 0,
+              "total_time_ns": 0
+            },
+            "update nhs": {
+              "allocated_bytes": 1239456,
+              "gc_time_ns": 0,
+              "inner_timers": {},
+              "max_time_ns": 3076427,
+              "min_time_ns": 85652,
+              "n_calls": 38733,
+              "time_ns": 3509790574,
+              "total_allocated_bytes": 0,
+              "total_time_ns": 0
+            },
+            "update shifting": {
+              "allocated_bytes": 48338784,
+              "gc_time_ns": 2974565,
+              "inner_timers": {},
+              "max_time_ns": 27500289,
+              "min_time_ns": 6534025,
+              "n_calls": 38733,
+              "time_ns": 294835780332,
+              "total_allocated_bytes": 0,
+              "total_time_ns": 0
+            },
+            "~update systems and nhs~": {
+              "allocated_bytes": 1200,
+              "gc_time_ns": 0,
+              "inner_timers": {},
+              "max_time_ns": 0,
+              "min_time_ns": 0,
+              "n_calls": 38733,
+              "time_ns": 544821915,
+              "total_allocated_bytes": 0,
+              "total_time_ns": 0
+            }
+          },
+          "max_time_ns": 40998215,
+          "min_time_ns": 11553188,
+          "n_calls": 38733,
+          "time_ns": 507485100781,
+          "total_allocated_bytes": 221244096,
+          "total_time_ns": 507485100781
+        },
+        "~kick!~": {
+          "allocated_bytes": 576,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 0,
+          "min_time_ns": 0,
+          "n_calls": 38733,
+          "time_ns": 18794442,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        }
+      },
+      "max_time_ns": 56055404,
+      "min_time_ns": 15431899,
+      "n_calls": 38733,
+      "time_ns": 670600780123,
+      "total_allocated_bytes": 319161920,
+      "total_time_ns": 670600780123
+    },
+    "refinement": {
+      "allocated_bytes": 262419296,
+      "gc_time_ns": 120004565,
+      "inner_timers": {
+        "compute average pressure": {
+          "allocated_bytes": 627072,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 1784799,
+          "min_time_ns": 1391309,
+          "n_calls": 852,
+          "time_ns": 1295949463,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "compute beta": {
+          "allocated_bytes": 1458624,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 2303680,
+          "min_time_ns": 1859779,
+          "n_calls": 852,
+          "time_ns": 1713038078,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "compute density": {
+          "allocated_bytes": 995136,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 2279370,
+          "min_time_ns": 1654904,
+          "n_calls": 852,
+          "time_ns": 1571456229,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "deactivate out of bounds particle": {
+          "allocated_bytes": 695232,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 14951,
+          "min_time_ns": 8120,
+          "n_calls": 852,
+          "time_ns": 8019527,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "update nhs": {
+          "allocated_bytes": 27264,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 98842,
+          "min_time_ns": 84441,
+          "n_calls": 852,
+          "time_ns": 76652272,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "update shifting": {
+          "allocated_bytes": 1063296,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 14012567,
+          "min_time_ns": 6561966,
+          "n_calls": 852,
+          "time_ns": 6485921575,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "~refinement~": {
+          "allocated_bytes": 256951968,
+          "gc_time_ns": 120004565,
+          "inner_timers": {},
+          "max_time_ns": 0,
+          "min_time_ns": 0,
+          "n_calls": 425,
+          "time_ns": 137580614731,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        }
+      },
+      "max_time_ns": 470044536,
+      "min_time_ns": 313714136,
+      "n_calls": 426,
+      "time_ns": 149022804577,
+      "total_allocated_bytes": 261818592,
+      "total_time_ns": 148731651875
+    },
+    "refinement startup": {
+      "allocated_bytes": 72971992,
+      "gc_time_ns": 30279624,
+      "inner_timers": {
+        "compute average pressure": {
+          "allocated_bytes": 1472,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 1610025,
+          "min_time_ns": 336277,
+          "n_calls": 2,
+          "time_ns": 1946302,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "compute beta": {
+          "allocated_bytes": 3424,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 2120666,
+          "min_time_ns": 287426,
+          "n_calls": 2,
+          "time_ns": 2408092,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "compute density": {
+          "allocated_bytes": 2336,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 1991754,
+          "min_time_ns": 517672,
+          "n_calls": 2,
+          "time_ns": 2509426,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "deactivate out of bounds particle": {
+          "allocated_bytes": 1632,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 49861,
+          "min_time_ns": 9670,
+          "n_calls": 2,
+          "time_ns": 59531,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "update nhs": {
+          "allocated_bytes": 64,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 90862,
+          "min_time_ns": 52721,
+          "n_calls": 2,
+          "time_ns": 143583,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "update shifting": {
+          "allocated_bytes": 2496,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 8819204,
+          "min_time_ns": 954891,
+          "n_calls": 2,
+          "time_ns": 9774095,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "~refinement startup~": {
+          "allocated_bytes": 72960568,
+          "gc_time_ns": 30279624,
+          "inner_timers": {},
+          "max_time_ns": 0,
+          "min_time_ns": 0,
+          "n_calls": 1,
+          "time_ns": 5555840252,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        }
+      },
+      "max_time_ns": 5572681281,
+      "min_time_ns": 5572681281,
+      "n_calls": 1,
+      "time_ns": 5572681281,
+      "total_allocated_bytes": 72971992,
+      "total_time_ns": 5572681281
+    },
+    "update callback": {
+      "allocated_bytes": 28811600,
+      "gc_time_ns": 5881840,
+      "inner_timers": {
+        "update systems and nhs": {
+          "allocated_bytes": 28811376,
+          "gc_time_ns": 5881840,
+          "inner_timers": {},
+          "max_time_ns": 32553400,
+          "min_time_ns": 2683119,
+          "n_calls": 4257,
+          "time_ns": 55836754567,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        },
+        "~update callback~": {
+          "allocated_bytes": 224,
+          "gc_time_ns": 0,
+          "inner_timers": {},
+          "max_time_ns": 0,
+          "min_time_ns": 0,
+          "n_calls": 4256,
+          "time_ns": 814236,
+          "total_allocated_bytes": 0,
+          "total_time_ns": 0
+        }
+      },
+      "max_time_ns": 32553860,
+      "min_time_ns": 2684449,
+      "n_calls": 4257,
+      "time_ns": 55837569143,
+      "total_allocated_bytes": 28811600,
+      "total_time_ns": 55837568803
+    }
+  },
+  "max_time_ns": 0,
+  "min_time_ns": 0,
+  "n_calls": 0,
+  "time_ns": 0,
+  "total_allocated_bytes": 1264655672,
+  "total_time_ns": 888101486874
+}

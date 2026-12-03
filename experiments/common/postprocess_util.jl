@@ -4,6 +4,7 @@
 # images to the thesis data folder, from which the pgfplots figures are drawn:
 #   ../thesis/figures/data/<experiment>/          (full profile)
 #   ../thesis/figures/data/debug/<experiment>/    (debug profile)
+# or below `ENV["THESIS_FIGURE_DATA"]` instead of `../thesis/figures/data`.
 
 using CSV
 using DataFrames
@@ -12,8 +13,11 @@ using Plots
 
 include(joinpath(@__DIR__, "harness.jl"))
 
-# The thesis is next to the TrixiParticles worktree that contains this folder
-const thesis_figure_data = joinpath(@__DIR__, "..", "..", "..", "thesis", "figures", "data")
+# The thesis is next to the TrixiParticles worktree that contains this folder.
+# `THESIS_FIGURE_DATA` overrides this, e.g. on a machine without the thesis.
+const thesis_figure_data = get(ENV, "THESIS_FIGURE_DATA",
+                               joinpath(@__DIR__, "..", "..", "..", "thesis", "figures",
+                                        "data"))
 
 function figure_data_directory(experiment)
     directory = is_full_profile() ? joinpath(thesis_figure_data, experiment) :

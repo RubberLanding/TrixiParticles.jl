@@ -1,0 +1,1160 @@
+diff --git a/experiments/common/postprocess_util.jl b/experiments/common/postprocess_util.jl
+index ceb7984..41ee6c1 100644
+--- a/experiments/common/postprocess_util.jl
++++ b/experiments/common/postprocess_util.jl
+@@ -4,6 +4,7 @@
+ # images to the thesis data folder, from which the pgfplots figures are drawn:
+ #   ../thesis/figures/data/<experiment>/          (full profile)
+ #   ../thesis/figures/data/debug/<experiment>/    (debug profile)
++# or below `ENV["THESIS_FIGURE_DATA"]` instead of `../thesis/figures/data`.
+ 
+ using CSV
+ using DataFrames
+@@ -12,8 +13,11 @@ using Plots
+ 
+ include(joinpath(@__DIR__, "harness.jl"))
+ 
+-# The thesis is next to the TrixiParticles worktree that contains this folder
+-const thesis_figure_data = joinpath(@__DIR__, "..", "..", "..", "thesis", "figures", "data")
++# The thesis is next to the TrixiParticles worktree that contains this folder.
++# `THESIS_FIGURE_DATA` overrides this, e.g. on a machine without the thesis.
++const thesis_figure_data = get(ENV, "THESIS_FIGURE_DATA",
++                               joinpath(@__DIR__, "..", "..", "..", "thesis", "figures",
++                                        "data"))
+ 
+ function figure_data_directory(experiment)
+     directory = is_full_profile() ? joinpath(thesis_figure_data, experiment) :
+diff --git a/experiments/e1_tgv/postprocess.jl b/experiments/e1_tgv/postprocess.jl
+index cdc2894..05aa377 100644
+--- a/experiments/e1_tgv/postprocess.jl
++++ b/experiments/e1_tgv/postprocess.jl
+@@ -2,53 +2,112 @@
+ #
+ #   julia --project=run experiments/e1_tgv/postprocess.jl [--full]
+ #
++# Only the samples from t = 0 on are used. Before, the runs relax the particle positions
++# (see `run.jl`).
++#
+ # Writes to `figure_data_directory("e1_tgv")`:
+-#   convergence_uniform.csv     errors at `t_eval` and observed orders, uniform series
+-#   convergence_refined.csv     the same for study A (refined, resolution ratio 2); both
+-#                               tables have `dx` (= `min_spacing`) and the measured
+-#                               `dx_effective`, with the orders over both
+-#   runs.csv                    all runs with cost and errors (accuracy vs cost, study B)
+-#   kinetic_energy_<run>.csv    kinetic energy and exact kinetic energy over time
+-#   error_map_uniform.png       |u - u_exact| on the grid at `t_eval` (E1c) for the
+-#   error_map_refined.png       finest uniform run and the refined run with the same
+-#                               `min_spacing` (study A), and
++#   runs.csv                    all runs with cost and errors at `t_eval`, and the errors
++#                               averaged over t in [`t_average`, `t_eval`] (`_mean`)
++#   refined_vs_uniform.csv      each refined run against the uniform run with the same
++#                               outside spacing (coarse) and with its inside spacing
++#                               (fine), with the ratio refined / coarse and the stop rule
++#                               (ratio > 1.1 at `t_eval` or on average)
++#   convergence_uniform.csv     errors at `t_eval` and observed orders, uniform runs
++#   convergence_refined.csv     the same for the refined runs; both tables have `dx`
++#                               (= `min_spacing`) and the measured `dx_effective`, with
++#                               the orders over both
++#   time_series_<run>.csv       errors and kinetic energy (with the exact one) over time
++#   error_map_uniform.png       |u - u_exact| on the grid at `t_eval` for the finest
++#   error_map_refined.png       refined run that has both uniform partners, its uniform
++#   error_map_uniform_coarse.png  run with the inside spacing (`uniform`) and with the
++#                               outside spacing (`uniform_coarse`)
+ #   error_map_clims.csv         the color limits of these images
++# and a quick-look plot of the errors over time (not for the thesis) to
++#   results/<profile>/overview.png
+ 
+ include(joinpath(@__DIR__, "..", "common", "postprocess_util.jl"))
+ 
+ runs = load_runs(@__DIR__)
+ output = figure_data_directory("e1_tgv")
+ 
+-# Time at which the convergence is evaluated
+-t_eval = is_full_profile() ? 1.0 : 0.2
++# Time at which the errors are evaluated, and start of the time average. Before
++# t = 0.25, refined runs look much better than the coarse uniform runs, at t = 1 about
++# equal, so the average starts at 0.25.
++t_eval = is_full_profile() ? 1.0 : 0.25
++t_average = is_full_profile() ? 0.25 : 0.1
+ 
+ error_columns = [:v_l1, :v_l2, :p_l1, :p_l2, :v_l1_box, :v_l2_box, :p_l1_box, :p_l2_box]
+ 
++# The samples after the reset to the exact solution at t = 0
++after_start(metrics) = metrics[metrics.time .> -1e-8, :]
++
++function mean_over_time(metrics, column)
++    samples = metrics[(metrics.time .> t_average - 1e-8) .& (metrics.time .< t_eval + 1e-8),
++                      column]
++
++    return sum(samples) / length(samples)
++end
++
+ # ==========================================================================================
+ # ==== Table of all runs
+-mean_particles(metrics) = sum(metrics.n_particles) / nrow(metrics)
+-
+ rows = map(runs) do run
+     p = run.parameters
+-    m = metrics_at(run.metrics, t_eval)
++    metrics = after_start(run.metrics)
++    m = metrics_at(metrics, t_eval)
+ 
+     (; name=run.name, refined=p["refined"], min_spacing=p["min_spacing"],
+      max_spacing=p["max_spacing"], resolution_ratio=p["resolution_ratio"],
+-     dx_effective=effective_spacing(run), n_particles_mean=mean_particles(run.metrics),
+-     n_particles_max=maximum(run.metrics.n_particles),
++     dx_effective=effective_spacing(run),
++     n_particles_mean=sum(metrics.n_particles) / nrow(metrics),
++     n_particles_max=maximum(metrics.n_particles),
+      wall_time_total=run.summary["wall_time"],
+      wall_time_stepping=run.metrics.wall_time[end],
+      n_steps=run.summary["n_steps_accepted"], max_rss_mb=run.summary["max_rss_mb"],
+      n_threads=run.summary["n_threads"],
+-     (column => m[column] for column in error_columns)...)
++     kinetic_energy_error=m[:kinetic_energy] / m[:kinetic_energy_exact] - 1,
++     (column => m[column] for column in error_columns)...,
++     (Symbol(column, :_mean) => mean_over_time(metrics, column)
++      for column in error_columns)...)
+ end
+ 
+ table = DataFrame(rows)
+ sort!(table, [:refined, :max_spacing, :min_spacing], rev=[false, true, true])
+ CSV.write(joinpath(output, "runs.csv"), table)
+ 
++uniform = table[.!table.refined, :]
++refined = table[table.refined, :]
++
+ # ==========================================================================================
+-# ==== Convergence tables (study A)
++# ==== Refined against uniform
++uniform_with_spacing(dx) = findfirst(row -> isapprox(row.max_spacing, dx), eachrow(uniform))
++
++comparison = map(eachrow(refined)) do row
++    coarse = uniform_with_spacing(row.max_spacing)
++    fine = uniform_with_spacing(row.min_spacing)
++    value(index, column) = isnothing(index) ? NaN : uniform[index, column]
++
++    columns = Pair{Symbol, Float64}[]
++    for column in (:v_l2, :v_l2_box, :v_l2_mean, :v_l2_box_mean)
++        push!(columns, Symbol(column, :_refined) => row[column],
++              Symbol(column, :_coarse) => value(coarse, column),
++              Symbol(column, :_fine) => value(fine, column),
++              Symbol(column, :_ratio) => row[column] / value(coarse, column))
++    end
++
++    ratios = [last(c) for c in columns if endswith(string(first(c)), "_ratio")]
++    (; name=row.name, max_spacing=row.max_spacing, min_spacing=row.min_spacing,
++     n_particles_refined=row.n_particles_mean,
++     n_particles_coarse=value(coarse, :n_particles_mean),
++     n_particles_fine=value(fine, :n_particles_mean), columns...,
++     # Stop rule of the plan: refined more than 10% above uniform coarse
++     stop=any(ratio -> ratio > 1.1, ratios))
++end
++
++comparison_table = DataFrame(comparison)
++CSV.write(joinpath(output, "refined_vs_uniform.csv"), comparison_table)
++
++# ==========================================================================================
++# ==== Convergence tables
+ function convergence_table(rows)
+     rows = sort(rows, :min_spacing, rev=true)
+     # `dx` is the `min_spacing` parameter, `dx_effective` the measured smallest spacing
+@@ -64,53 +123,85 @@ function convergence_table(rows)
+     return result
+ end
+ 
+-uniform = table[.!table.refined, :]
+-refined_a = table[table.refined .& (table.resolution_ratio .≈ 2), :]
+-
+ CSV.write(joinpath(output, "convergence_uniform.csv"), convergence_table(uniform))
+-CSV.write(joinpath(output, "convergence_refined.csv"), convergence_table(refined_a))
++CSV.write(joinpath(output, "convergence_refined.csv"), convergence_table(refined))
+ 
+ # ==========================================================================================
+-# ==== Kinetic energy
++# ==== Time series
+ for run in runs
+-    ke = DataFrame(time=run.metrics.time, kinetic_energy=run.metrics.kinetic_energy,
+-                   kinetic_energy_exact=run.metrics.kinetic_energy_exact)
+-    ke.relative_error = ke.kinetic_energy ./ ke.kinetic_energy_exact .- 1
+-    CSV.write(joinpath(output, "kinetic_energy_$(run.name).csv"), ke)
++    metrics = after_start(run.metrics)
++    series = DataFrame(time=metrics.time, kinetic_energy=metrics.kinetic_energy,
++                       kinetic_energy_exact=metrics.kinetic_energy_exact,
++                       v_l2=metrics.v_l2, v_l2_box=metrics.v_l2_box, p_l2=metrics.p_l2,
++                       p_l2_box=metrics.p_l2_box, n_particles=metrics.n_particles)
++    series.kinetic_energy_error = series.kinetic_energy ./ series.kinetic_energy_exact .- 1
++    CSV.write(joinpath(output, "time_series_$(run.name).csv"), series)
+ end
+ 
+ # ==========================================================================================
+-# ==== Error maps (E1c): uniform fine and refined run with the same `min_spacing`
++# ==== Error maps: the finest refined run that has both uniform partners
+ grid_file(run) = joinpath(run.directory, "grid_t$(round(t_eval, digits=4)).csv")
+ 
+ function velocity_error(grid)
+     return sqrt.((grid.vx .- grid.vx_exact) .^ 2 .+ (grid.vy .- grid.vy_exact) .^ 2)
+ end
+ 
+-# The finest level that has both a uniform run and a refined run of study A
+-finest = minimum(intersect(uniform.min_spacing, refined_a.min_spacing))
+-map_runs = filter(run -> run.parameters["min_spacing"] == finest &&
+-                         (!run.parameters["refined"] ||
+-                          run.parameters["resolution_ratio"] ≈ 2), runs)
++complete = filter(row -> !isnan(row.v_l2_coarse) && !isnan(row.v_l2_fine),
++                  eachrow(comparison_table))
++if isempty(complete)
++    println("No refined run with both uniform partners, no error maps")
++else
++    map_row = complete[argmin([row.min_spacing for row in complete])]
++    map_runs = Dict("refined" => map_row.name,
++                    "uniform" => uniform.name[uniform_with_spacing(map_row.min_spacing)],
++                    "uniform_coarse" => uniform.name[uniform_with_spacing(map_row.max_spacing)])
++    run_by_name = Dict(run.name => run for run in runs)
++    grids = Dict(kind => CSV.read(grid_file(run_by_name[name]), DataFrame)
++                 for (kind, name) in map_runs)
++
++    # Shared color limits, so that the images can be compared
++    clims = (0.0, maximum(maximum(velocity_error(grid)) for grid in values(grids)))
++
++    # Fixed file names, so that the figure works with the debug and the full data
++    for (kind, grid) in grids
++        write_image(joinpath(output, "error_map_$kind.png"), grid.x, grid.y,
++                    velocity_error(grid); clims)
++    end
+ 
+-grids = Dict(run.name => CSV.read(grid_file(run), DataFrame) for run in map_runs)
++    CSV.write(joinpath(output, "error_map_clims.csv"),
++              DataFrame(refined=map_runs["refined"], uniform=map_runs["uniform"],
++                        uniform_coarse=map_runs["uniform_coarse"], t=t_eval,
++                        min=clims[1], max=clims[2]))
++end
+ 
+-# Shared color limits, so that the images can be compared
+-clims = (0.0, maximum(maximum(velocity_error(grid)) for grid in values(grids)))
++# ==========================================================================================
++# ==== Quick-look plot (not for the thesis)
++panels = map([(:v_l2, "velocity L2 error, domain"), (:v_l2_box, "velocity L2 error, box"),
++              (:kinetic_energy_error, "kinetic energy / exact - 1")]) do (column, title)
++    panel = plot(; title, xlabel="t", titlefontsize=10, legend=:topleft,
++                 legendfontsize=7)
++    for run in runs
++        metrics = after_start(run.metrics)
++        values = column == :kinetic_energy_error ?
++                 metrics.kinetic_energy ./ metrics.kinetic_energy_exact .- 1 :
++                 metrics[!, column]
++        plot!(panel, metrics.time, 100 .* values; label=run.name,
++              linestyle=run.parameters["refined"] ? :solid : :dash, linewidth=2)
++    end
++    ylabel!(panel, "%")
+ 
+-# Fixed file names `error_map_uniform.png` and `error_map_refined.png`, so that the figure
+-# works with the debug and the full data
+-for run in map_runs
+-    grid = grids[run.name]
+-    kind = run.parameters["refined"] ? "refined" : "uniform"
+-    write_image(joinpath(output, "error_map_$kind.png"), grid.x, grid.y,
+-                velocity_error(grid); clims)
++    panel
+ end
+-
+-CSV.write(joinpath(output, "error_map_clims.csv"),
+-          DataFrame(runs=join([run.name for run in map_runs], " "), t=t_eval,
+-                    min_spacing=finest, min=clims[1], max=clims[2]))
++overview = joinpath(@__DIR__, "results", experiment_profile(), "overview.png")
++savefig(plot(panels...; layout=(1, 3), size=(1500, 450), margin=5Plots.mm), overview)
+ 
+ println("E1 postprocessing ($(experiment_profile())) written to ", abspath(output))
+-println(convergence_table(uniform)[:, [:dx, :v_l2, :v_l2_order, :p_l2, :p_l2_order]])
+-println(convergence_table(refined_a)[:, [:dx, :v_l2, :v_l2_order, :v_l2_box, :v_l2_box_order]])
++println("Quick-look plot: ", abspath(overview))
++show(stdout, MIME("text/plain"),
++     table[:, [:name, :n_particles_mean, :wall_time_total, :v_l2, :v_l2_box, :v_l2_mean,
++               :v_l2_box_mean, :kinetic_energy_error]]; allcols=true)
++println()
++show(stdout, MIME("text/plain"),
++     comparison_table[:, [:name, :v_l2_ratio, :v_l2_box_ratio, :v_l2_mean_ratio,
++                          :v_l2_box_mean_ratio, :stop]]; allcols=true)
++println()
+diff --git a/experiments/e1_tgv/run.jl b/experiments/e1_tgv/run.jl
+index 4fdc0c0..ed2f182 100644
+--- a/experiments/e1_tgv/run.jl
++++ b/experiments/e1_tgv/run.jl
+@@ -1,44 +1,77 @@
+-# E1: Taylor-Green vortex, convergence against the exact solution.
++# E1: Taylor-Green vortex, refined against uniform runs and the exact solution.
+ #
+ #   julia --project=run -t 8 experiments/e1_tgv/run.jl            # debug profile
+ #   julia --project=run -t 8 experiments/e1_tgv/run.jl --full     # thesis results
+-#   ... --full --only=uniform                                        # a part of the sweep
++#   ... --full --only=n20                                            # a part of the sweep
+ #
+-# Runs (see the plan):
+-# - uniform series: `particle_spacing` = Δx without refinement.
+-# - study A (fixed resolution ratio 2): refined runs with `min_spacing` = Δx and
+-#   `max_spacing` = 2Δx, for the same Δx as the uniform series.
+-# - study B (fixed `max_spacing`): refined runs with resolution ratios 2, 4, 8.
+-# Refined runs start at `max_spacing`, and the box criterion of the example refines the
+-# box [0.35, 0.65]² to `min_spacing`.
++# Claim: refinement is correct, i.e., the error of a refined run is at or below the error
++# of the uniform run with the outside spacing, and decreases with the resolution.
++#
++# Runs (`n` = 1 / spacing):
++# - uniform: n = 20, 30, 40, 80 (`uniform_n<n>`),
++# - refined with resolution ratio 2: outside n, inside 2n, for n = 20, 30, 40, 80
++#   (`refined_n<n>_<2n>`). The box [0.25, 0.65] × [0.20, 0.60] (`tgv.box_min/max`) is
++#   refined. It is off-center and not symmetric to the vortices.
++# Run from coarse to fine and evaluate after each level. Stop if the refined error is
++# more than 10% above the uniform run with the outside spacing.
++#
++# Fair start of all runs (cf. Adami et al. 2013): the simulation runs from `-t_relax` to
++# 0 to relax the perturbed lattice (after the refinement startup, if refined). At t = 0,
++# velocity and pressure are set to the exact solution at the relaxed positions.
++# Without this, only the refined runs start relaxed (the startup shifts the particles),
++# while uniform runs lose energy to the shifting during the relaxation, and the startup
++# leaves a velocity error of about 3% in the refined runs.
++# See `dev/debug_tgv/README.md` on `refinement/debug-tgv` for the setup choices:
++# `ViscosityMorris` (`ViscosityAdami` over-dissipates between particles of different
++# mass) and `epsilon=1e-6` (0.01 under-dissipates about 0.7% at every resolution).
++#
++# Shifting of the refined runs: setting I of S1 (`dev/debug_shift/README.md` on
++# `refinement/debug-shift`). The refinement shift is Eq. 15 of Haftu et al., converged
++# (`pst_equilibrium=false`, θ = 0.5, 100 iterations, `conserve_momentum=true`). The PST of
++# the time integration uses the neighbor weights of Eq. 15 with Sun's tensile term
++# (`haftu_density=1`, `haftu_tensile_term=false`) and has no momentum equation term. The earlier
++# `pst_equilibrium=true` moved the particles to an arrangement away from uniform density,
++# which caused the error that didn't converge. The uniform runs keep the default PST of the
++# example (`ConsistentShiftingSun2019(; sound_speed_factor=0.1)`).
++# Known limitation: the mean velocity still drifts (the average pressure term of EDAC isn't
++# antisymmetric either); `conserve_momentum` removes only the part of Eq. 37 (I, n = 40:
++# L2 at t = 1 1.068 -> 0.950%, with the drift removed by hand 0.749%).
++#
++# `split_velocity_gradient=true` in the refined runs: the new particles of a split get the
++# velocity v + (∇v) δ at their position instead of the velocity of the split particle.
++# `--gradient=off` turns it off (prefix `nograd_`, for the comparison only).
++#
++# Profiles: `debug` (n = 20, short), `full` (thesis), `check` (n = 40 with the settings of
++# `full`, to compare the setup with the S1 runs before the final runs).
+ 
+ include(joinpath(@__DIR__, "..", "common", "harness.jl"))
+ include(joinpath(@__DIR__, "tgv_quantities.jl"))
+ 
++using PointNeighbors: FullGridCellList
++
+ example = joinpath(examples_dir(), "fluid", "taylor_green_vortex_2d_refinement.jl")
+ 
+-if is_full_profile()
+-    levels = [0.05, 0.025, 0.0125, 0.00625]
+-    study_b_max_spacing = 0.05
+-    study_b_ratios = [2, 4, 8]
+-    tspan = (0.0, 2.0)
+-    postprocess_dt = 0.02
+-    snapshot_times = [1.0, 2.0]
++const split_velocity_gradient = !("--gradient=off" in ARGS)
++
++if is_full_profile() || experiment_profile() == "check"
++    levels = is_full_profile() ? [20, 30, 40, 80] : [40]
++    t_relax = 0.2
++    t_end = 1.0
++    snapshot_times = [0.25, 0.5, 0.75, 1.0]
+     snapshot_resolution = 0.005
+ else
+-    levels = [0.05, 0.025]
+-    study_b_max_spacing = 0.1
+-    study_b_ratios = [2, 4]
+-    tspan = (0.0, 0.2)
+-    postprocess_dt = 0.02
+-    snapshot_times = [0.2]
++    levels = [20]
++    t_relax = 0.05
++    t_end = 0.25
++    snapshot_times = [0.25]
+     snapshot_resolution = 0.02
+ end
++# A multiple of the snapshot times and of `t_relax`, so that t = 0 is a sample
++postprocess_dt = 0.025
+ 
+-# Grading between neighboring levels (C_r in Haftu et al.). The example uses 1.05.
+-# With 1.05, grading from `min_spacing` to `max_spacing` = 8 `min_spacing` takes about
+-# log(8) / log(1.05) ≈ 43 neighborhoods, which is more than the periodic box, so study B
+-# would never reach the coarse spacing. 1.2 is the value of the other refinement examples.
++# Grading between neighboring levels (C_r in Haftu et al.). With 1.05 (the example),
++# the transition is about 22-25 outside spacings wide, so there are no coarse particles
++# left at n = 20 and 40. 1.2 is the value of the other refinement examples.
+ refinement_spacing_ratio = 1.2
+ 
+ const reynolds_number = 100.0
+@@ -58,53 +91,129 @@ function dt_max(min_spacing)
+     return min(h / (4 * (sound_speed + U)), h^2 / (8 * nu))
+ end
+ 
+-# The refinement of the example with the grading `refinement_spacing_ratio`
+ function refinement(min_spacing, max_spacing)
+     box_logic = (system, particle, v, u, semi) -> begin
+         position = TrixiParticles.current_coords(u, system, particle)
+         return in_box(tgv, position) ? min_spacing : max_spacing
+     end
+ 
++    # θ and the number of iterations: the package defaults, as in E2 (the shift has to
++    # converge; θ = 1 with 20 iterations was 8.5% worse in E2's box). `conserve_momentum`:
++    # the velocity correction of Eq. 37 doesn't conserve momentum, which makes the mean
++    # velocity drift in the periodic box; the option removes its net momentum (only
++    # correct without inflow and outflow, so E1 only).
++    shifting_technique = ShiftingHaftu(; theta=0.5, max_iterations=100,
++                                       pst_equilibrium=false, conserve_momentum=true)
++
+     return ParticleRefinement(; spacing_ratio=refinement_spacing_ratio,
+                               smoothing_length_factor, min_spacing, max_spacing,
+-                              reference_density=1.0,
++                              reference_density=1.0, shifting_technique,
++                              split_velocity_gradient,
+                               refinement_criteria=(SolutionRefinementCriterion(box_logic),))
+ end
+ 
++# The PST of the time integration. The sound speed factor is the one of the example (0.1 as
++# a `Float64`, not the `Float32` default of `ConsistentShiftingSun2019`).
++function particle_shifting(refined)
++    refined || return ConsistentShiftingSun2019(; sound_speed_factor=0.1)
++
++    # Setting I
++    return ConsistentShiftingSun2019(; sound_speed_factor=0.1, haftu_density=1.0,
++                                     haftu_tensile_term=false,
++                                     momentum_equation_term=nothing)
++end
++
++# Serial update of the NHS, since the parallel update makes refined runs differ from run
++# to run
++function neighborhood_search()
++    min_corner = [0.0, 0.0]
++    max_corner = [1.0, 1.0]
++    return GridNeighborhoodSearch{2}(; update_strategy=SerialUpdate(),
++                                     periodic_box=PeriodicBox(; min_corner, max_corner),
++                                     cell_list=FullGridCellList(; min_corner, max_corner,
++                                                                max_points_per_cell=400))
++end
++
++"""
++    reset_to_exact_solution(tgv)
++
++Callback that sets velocity and pressure of all active particles to the exact solution
++at t = 0 (the end of the relaxation) at their current positions. Changing `u` in a
++`DiscreteCallback` marks it as modified, so the next step evaluates the derivative again.
++"""
++function reset_to_exact_solution(tgv)
++    done = Ref(false)
++
++    condition(u, t, integrator) = !done[] && abs(t) < 1e-12
++
++    function affect!(integrator)
++        semi = integrator.p.semi
++        system = semi.systems[1]
++        v = TrixiParticles.wrap_v(integrator.u.x[1], system, semi)
++        u = TrixiParticles.wrap_u(integrator.u.x[2], system, semi)
++        # EDAC stores the pressure in the last row of `v`
++        pressure_row = size(v, 1)
++
++        for particle in TrixiParticles.each_active_particle(system)
++            x = TrixiParticles.current_coords(u, system, particle)
++            v_exact = exact_velocity(tgv, x, 0.0)
++            v[1, particle] = v_exact[1]
++            v[2, particle] = v_exact[2]
++            v[pressure_row, particle] = exact_pressure(tgv, x, 0.0)
++        end
++
++        done[] = true
++
++        return integrator
++    end
++
++    initialize(cb, u, t, integrator) = TrixiParticles.SciMLBase.add_tstop!(integrator, 0.0)
++
++    return TrixiParticles.SciMLBase.DiscreteCallback(condition, affect!; initialize,
++                                                     save_positions=(false, false))
++end
++
+ function run_tgv(run_name; particle_spacing, min_spacing, refined)
+     output_directory = results_directory(@__DIR__, run_name)
+     quantities = merge(tgv_quantities(tgv),
+                        grid_snapshot_quantity(tgv, output_directory, snapshot_times;
+                                               resolution=snapshot_resolution))
+ 
+-    overrides = (; tspan, particle_spacing, dt_max=dt_max(min_spacing),
++    info_callback = InfoCallback(interval=is_full_profile() ? 1000 : 100)
++
++    overrides = (; tspan=(-t_relax, t_end), particle_spacing, dt_max=dt_max(min_spacing),
++                 smoothing_length_factor,
++                 viscosity=ViscosityMorris(; nu, epsilon=1e-6),
++                 shifting_technique=particle_shifting(refined),
++                 nhs=neighborhood_search(),
+                  refinement=refined ? refinement(min_spacing, particle_spacing) : nothing,
+                  refinement_callback=refined ? ParticleRefinementCallback(interval=10) :
+                                      nothing,
+                  # The whole box at `min_spacing`, twice, is always enough
+                  n_buffer_particles=refined ? ceil(Int, 2 / min_spacing^2) : nothing,
+-                 info_callback=InfoCallback(interval=is_full_profile() ? 1000 : 50))
++                 # The example has no slot for an extra callback before the
++                 # `PostprocessCallback`, so that the sample at t = 0 is after the reset
++                 info_callback=TrixiParticles.SciMLBase.CallbackSet(reset_to_exact_solution(tgv),
++                                                                    info_callback))
+ 
+     parameters = Dict("particle_spacing" => particle_spacing, "min_spacing" => min_spacing,
+                       "max_spacing" => particle_spacing, "refined" => refined,
+                       "resolution_ratio" => particle_spacing / min_spacing,
+-                      "refinement_spacing_ratio" => refinement_spacing_ratio)
++                      "refinement_spacing_ratio" => refinement_spacing_ratio,
++                      "t_relax" => t_relax, "box_min" => collect(tgv.box_min),
++                      "box_max" => collect(tgv.box_max),
++                      "shifting" => refined ? "I" : "default",
++                      "split_velocity_gradient" => refined && split_velocity_gradient)
+ 
+     run_case(@__DIR__, run_name, example; overrides, quantities, postprocess_dt,
+              callback_variable=:pp_callback, parameters)
+ end
+ 
+-# Uniform series
+-for dx in levels
+-    run_tgv("uniform_dx$(dx)"; particle_spacing=dx, min_spacing=dx, refined=false)
+-end
+-
+-# Refined runs of study A and study B. Some pairs appear in both studies, so collect
+-# the unique pairs (max_spacing, min_spacing).
+-pairs_a = [(2 * dx, dx) for dx in levels]
+-pairs_b = [(study_b_max_spacing, study_b_max_spacing / ratio) for ratio in study_b_ratios]
++# `nograd_` only for the comparison with `--gradient=off`
++refined_prefix = split_velocity_gradient ? "" : "nograd_"
+ 
+-for (max_spacing, min_spacing) in unique(vcat(pairs_a, pairs_b))
+-    run_tgv("refined_max$(max_spacing)_min$(min_spacing)";
+-            particle_spacing=max_spacing, min_spacing, refined=true)
++for n in levels
++    run_tgv("uniform_n$n"; particle_spacing=1 / n, min_spacing=1 / n, refined=false)
++    run_tgv("$(refined_prefix)refined_n$(n)_$(2n)"; particle_spacing=1 / n,
++            min_spacing=1 / (2n), refined=true)
+ end
+diff --git a/experiments/e1_tgv/tgv_quantities.jl b/experiments/e1_tgv/tgv_quantities.jl
+index 8d98dff..a39ec5a 100644
+--- a/experiments/e1_tgv/tgv_quantities.jl
++++ b/experiments/e1_tgv/tgv_quantities.jl
+@@ -24,8 +24,9 @@ struct TaylorGreenVortex
+     box_max::NTuple{2, Float64}
+ end
+ 
+-function TaylorGreenVortex(; U=1.0, reynolds_number=100.0, box_min=(0.35, 0.35),
+-                           box_max=(0.65, 0.65))
++# The refinement box of E1, off-center and not symmetric to the vortices
++function TaylorGreenVortex(; U=1.0, reynolds_number=100.0, box_min=(0.25, 0.20),
++                           box_max=(0.65, 0.60))
+     return TaylorGreenVortex(U, -8pi^2 / reynolds_number, box_min, box_max)
+ end
+ 
+diff --git a/experiments/e2_pipe_flow/poiseuille.jl b/experiments/e2_pipe_flow/poiseuille.jl
+index 1b4db3f..f05d198 100644
+--- a/experiments/e2_pipe_flow/poiseuille.jl
++++ b/experiments/e2_pipe_flow/poiseuille.jl
+@@ -11,6 +11,9 @@
+ # open boundaries, weighted with the particle volume m/ρ (see E1):
+ #   e_L1 = Σ V_a |v_a - v_exact(y_a)| / Σ V_a |v_exact(y_a)|
+ #   e_L2 = sqrt(Σ V_a |v_a - v_exact(y_a)|² / Σ V_a |v_exact(y_a)|²)
++# The pressure errors `p_l1`, `p_l2` are the same for |p_a - p_exact(x_a)|, but normalized
++# with the pressure drop G L over the channel. The pressure level is not corrected, since
++# the outflow prescribes it.
+ # The pressure gradient is the volume-weighted least-squares slope of p(x) of the particles
+ # in the region, which does not depend on the pressure level.
+ 
+@@ -50,8 +53,9 @@ function error_sums(flow, system, v_ode, u_ode, semi)
+     u = TP.wrap_u(u_ode, system, semi)
+ 
+     # v_l1 numerator/denominator, v_l2 numerator/denominator, and the sums of the
+-    # least-squares fit p = a + b x: Σ V, Σ V x, Σ V x², Σ V p, Σ V x p
+-    sums = zeros(9)
++    # least-squares fit p = a + b x: Σ V, Σ V x, Σ V x², Σ V p, Σ V x p, and the
++    # pressure errors p_l1, p_l2
++    sums = zeros(11)
+     for particle in TP.each_active_particle(system)
+         x = TP.current_coords(u, system, particle)
+         in_region(flow, x) || continue
+@@ -70,18 +74,22 @@ function error_sums(flow, system, v_ode, u_ode, semi)
+         sums[7] += V * x[1]^2
+         sums[8] += V * p
+         sums[9] += V * x[1] * p
++        sums[10] += V * abs(p - exact_pressure(flow, x))
++        sums[11] += V * (p - exact_pressure(flow, x))^2
+     end
+ 
+     slope = (sums[5] * sums[9] - sums[6] * sums[8]) / (sums[5] * sums[7] - sums[6]^2)
+ 
+     return (; v_l1=sums[1] / sums[2], v_l2=sqrt(sums[3] / sums[4]),
++            p_l1=sums[10] / (sums[5] * flow.G * flow.L),
++            p_l2=sqrt(sums[11] / sums[5]) / (flow.G * flow.L),
+             dpdx=slope, dpdx_error=(slope + flow.G) / flow.G)
+ end
+ 
+ """
+     poiseuille_quantities(flow; fluid_index=1)
+ 
+-Errors `v_l1`, `v_l2` in the measurement region, the fitted pressure gradient `dpdx`,
++Errors `v_l1`, `v_l2`, `p_l1`, `p_l2` in the measurement region, the fitted pressure gradient `dpdx`,
+ its relative error `dpdx_error` and the exact value `dpdx_exact`.
+ """
+ function poiseuille_quantities(flow; fluid_index=1)
+@@ -105,7 +113,8 @@ function poiseuille_quantities(flow; fluid_index=1)
+         return -flow.G
+     end
+ 
+-    return (; v_l1=quantity(:v_l1), v_l2=quantity(:v_l2), dpdx=quantity(:dpdx),
++    return (; v_l1=quantity(:v_l1), v_l2=quantity(:v_l2), p_l1=quantity(:p_l1),
++            p_l2=quantity(:p_l2), dpdx=quantity(:dpdx),
+             dpdx_error=quantity(:dpdx_error), dpdx_exact)
+ end
+ 
+@@ -159,3 +168,58 @@ function profile_snapshot_quantity(flow, output_directory, times; stations, n_po
+ 
+     return (; profile_snapshot=snapshot)
+ end
++
++"""
++    x_profile_quantity(flow, output_directory; t_start, n_bins=40, fluid_index=1)
++
++A `PostprocessCallback` quantity that appends, at every output from `t_start` on, one row per
++x bin of width `L / n_bins` over the whole channel to `x_profile.csv`: the sums Σ V, Σ V e_x,
++Σ V |e|², Σ V |v_exact|², Σ V e_x² of the particles in the bin, with e = v - v_exact and
++V = m / ρ.
++Summed over the rows of a bin, `bias = Σ V e_x / Σ V / U_max` and
++`l2 = sqrt(Σ V |e|² / Σ V |v_exact|²)` show how the error builds up along the channel, which
++the L2 over the measurement region adds up (hand-off of the interface study, 2026-12-01).
++Returns `nothing` (no column in the metrics).
++"""
++function x_profile_quantity(flow, output_directory; t_start, n_bins=40, fluid_index=1)
++    file = joinpath(output_directory, "x_profile.csv")
++    # A restarted run appends to a new file
++    rm(file; force=true)
++
++    function x_profile(system, dv_ode, du_ode, v_ode, u_ode, semi, t)
++        TP.system_indices(system, semi) == fluid_index || return nothing
++        t < t_start - 1e-8 && return nothing
++
++        v = TP.wrap_v(v_ode, system, semi)
++        u = TP.wrap_u(u_ode, system, semi)
++        sums = zeros(5, n_bins)
++        for particle in TP.each_active_particle(system)
++            x = TP.current_coords(u, system, particle)
++            0 < x[1] < flow.L || continue
++            bin = clamp(floor(Int, x[1] / flow.L * n_bins) + 1, 1, n_bins)
++
++            V = TP.hydrodynamic_mass(system, particle) /
++                TP.current_density(v, system, particle)
++            v_exact = exact_velocity(flow, x)
++            v_diff = TP.current_velocity(v, system, particle) - v_exact
++            sums[1, bin] += V
++            sums[2, bin] += V * v_diff[1]
++            sums[3, bin] += V * TP.dot(v_diff, v_diff)
++            sums[4, bin] += V * TP.dot(v_exact, v_exact)
++            sums[5, bin] += V * v_diff[1]^2
++        end
++
++        mkpath(output_directory)
++        new_file = !isfile(file)
++        open(file, "a") do io
++            new_file && println(io, "t,x,V,V_ex,V_e2,V_vexact2,V_ex2")
++            for bin in 1:n_bins
++                println(io, join((t, (bin - 0.5) * flow.L / n_bins, sums[:, bin]...), ","))
++            end
++        end
++
++        return nothing
++    end
++
++    return (; x_profile)
++end
+diff --git a/experiments/e2_pipe_flow/postprocess.jl b/experiments/e2_pipe_flow/postprocess.jl
+index f38e734..3566b47 100644
+--- a/experiments/e2_pipe_flow/postprocess.jl
++++ b/experiments/e2_pipe_flow/postprocess.jl
+@@ -1,14 +1,19 @@
+-# E2: postprocessing of the pipe flow runs.
++# E2: postprocessing of the Poiseuille flow runs.
+ #
+-#   julia --project=run experiments/e2_pipe_flow/postprocess.jl [--full]
++#   julia --project=run experiments/e2_pipe_flow/postprocess.jl [--full] [--case=box] [--gradient=off]
+ #
+-# All quantities are averaged over the steady-state window, i.e., over the snapshot times
+-# of `run.jl` (the last outputs of each run).
++# All quantities are averaged over the steady-state window, which starts at the first
++# snapshot time of `run.jl`. The interpolated profiles are averaged over the snapshot times,
++# everything else over all outputs of the metrics in the window, since the pressure
++# fluctuates in time (`dpdx_std` is the standard deviation in time). Error norms are
++# averaged as norms, but the pressure gradient is averaged before taking its error.
+ #
+ # Writes to `figure_data_directory("e2_pipe_flow")`:
+ #   runs.csv                  all runs with cost, errors and the flux at the stations
+ #   convergence_uniform.csv   errors and observed orders, uniform series
+-#   convergence_refined.csv   the same for the refined series (resolution ratio 2)
++#   convergence_refined.csv   the same for study A (refined, resolution ratio 2)
++#   convergence_study_b.csv   the same for study B (fixed `max_spacing`), where resolution
++#                             ratio 1 is the uniform run
+ #   profile_uniform.csv       u(y) at the stations (columns `vx_<station>`) with the
+ #   profile_refined.csv       exact profile, for the finest uniform and refined run (E2a)
+ #   centerline_uniform.csv    p(x) on the centerline with the exact pressure, for the same
+@@ -19,12 +24,25 @@
+ # - `profile_l1`, `profile_l2`: relative L1/L2 error of the interpolated u(y) at all
+ #   stations against the Poiseuille profile (the convergence quantity of the plan).
+ # - `v_l1`, `v_l2`: the same over the particles in the measurement region.
++# - `p_l1`, `p_l2`: error of the particle pressure, relative to the pressure drop G L.
++# - `dx_core`: spacing of the largest particle, i.e., what the core really reaches.
+ # - `dpdx_error`: relative error of the fitted pressure gradient.
+ 
+ include(joinpath(@__DIR__, "..", "common", "postprocess_util.jl"))
+ 
+-runs = load_runs(@__DIR__)
+-output = figure_data_directory("e2_pipe_flow")
++# The runs of `run.jl` (`settings` "final"). `--case=box` evaluates the box series instead of
++# the series refined at the walls; the uniform runs are shared. `--gradient=off` uses the
++# refined runs without `split_velocity_gradient` (comparisons only).
++case = "--case=box" in ARGS ? "box" : "walls"
++gradient = !("--gradient=off" in ARGS)
++runs = filter(run -> get(run.parameters, "settings", "") == "final" &&
++                     (!run.parameters["refined"] ||
++                      (run.parameters["case"] == case &&
++                       run.parameters["split_velocity_gradient"] == gradient)),
++              load_runs(@__DIR__))
++isempty(runs) && error("no finished runs with --case=$case")
++output = figure_data_directory("e2_pipe_flow" * (case == "box" ? "_box" : "") *
++                               (gradient ? "" : "_nogradient"))
+ 
+ snapshot_suffix(t) = "t$(round(t, digits=4)).csv"
+ 
+@@ -49,14 +67,22 @@ function mean_snapshot(run, prefix)
+     return result
+ end
+ 
+-mean_over(metrics, column, times) = sum(metrics_at(metrics, t)[column] for t in times) /
+-                                    length(times)
++# The outputs of the steady-state window
++window(run) = run.metrics[run.metrics.time .>= minimum(snapshot_times(run)) - 1e-8, :]
++
++mean_of(values) = sum(values) / length(values)
++
++function std_of(values)
++    mean = mean_of(values)
++    return sqrt(sum(value -> (value - mean)^2, values) / (length(values) - 1))
++end
+ 
+ # ==========================================================================================
+ # ==== Table of all runs
+ rows = map(runs) do run
+     p = run.parameters
+     times = snapshot_times(run)
++    steady = window(run)
+     profiles = mean_snapshot(run, "profiles")
+ 
+     if any(isnan, profiles.vx)
+@@ -82,11 +108,13 @@ rows = map(runs) do run
+      wall_time_stepping=run.metrics.wall_time[end],
+      n_steps=run.summary["n_steps_accepted"], max_rss_mb=run.summary["max_rss_mb"],
+      n_threads=run.summary["n_threads"], t_average_start=times[1],
+-     t_average_end=times[end], profile_l1, profile_l2,
+-     v_l1=mean_over(run.metrics, :v_l1, times),
+-     v_l2=mean_over(run.metrics, :v_l2, times),
+-     dpdx=mean_over(run.metrics, :dpdx, times), dpdx_exact=p["dpdx_exact"],
+-     dpdx_error=mean_over(run.metrics, :dpdx, times) / p["dpdx_exact"] - 1,
++     t_average_end=times[end], n_samples=nrow(steady),
++     n_particles_steady=mean_of(steady.n_particles),
++     dx_core=mean_of(steady.h_max) / (run.metrics.h_max[1] / p["max_spacing"]),
++     profile_l1, profile_l2, v_l1=mean_of(steady.v_l1), v_l2=mean_of(steady.v_l2),
++     p_l1=mean_of(steady.p_l1), p_l2=mean_of(steady.p_l2),
++     dpdx=mean_of(steady.dpdx), dpdx_std=std_of(steady.dpdx), dpdx_exact=p["dpdx_exact"],
++     dpdx_error=mean_of(steady.dpdx) / p["dpdx_exact"] - 1,
+      (Symbol("flux_error_x", station) => flux[i]
+       for (i, station) in enumerate(p["stations"]))...)
+ end
+@@ -97,7 +125,7 @@ CSV.write(joinpath(output, "runs.csv"), table)
+ 
+ # ==========================================================================================
+ # ==== Convergence tables
+-error_columns = [:profile_l1, :profile_l2, :v_l1, :v_l2, :dpdx_error]
++error_columns = [:profile_l1, :profile_l2, :v_l1, :v_l2, :p_l1, :p_l2, :dpdx_error]
+ 
+ function convergence_table(rows)
+     rows = sort(rows, :min_spacing, rev=true)
+@@ -117,10 +145,15 @@ function convergence_table(rows)
+ end
+ 
+ uniform = table[.!table.refined, :]
+-refined = table[table.refined, :]
++refined = table[table.refined .& (table.resolution_ratio .== 2), :]
++
++# Study B: the `max_spacing` of `run.jl`. Ratio 1 is the uniform run.
++study_b_max_spacing = is_full_profile() ? 0.02 : 0.04
++study_b = table[table.max_spacing .≈ study_b_max_spacing, :]
+ 
+ CSV.write(joinpath(output, "convergence_uniform.csv"), convergence_table(uniform))
+ CSV.write(joinpath(output, "convergence_refined.csv"), convergence_table(refined))
++CSV.write(joinpath(output, "convergence_study_b.csv"), convergence_table(study_b))
+ 
+ # ==========================================================================================
+ # ==== Profiles and centerline pressure (E2a) of the finest uniform and refined run
+@@ -129,6 +162,7 @@ finest = minimum(intersect(uniform.min_spacing, refined.min_spacing))
+ 
+ for run in runs
+     run.parameters["min_spacing"] == finest || continue
++    run.parameters["resolution_ratio"] <= 2 || continue
+     kind = run.parameters["refined"] ? "refined" : "uniform"
+ 
+     profiles = mean_snapshot(run, "profiles")
+@@ -148,15 +182,19 @@ end
+ # ==========================================================================================
+ # ==== Time histories (steady state of errors, pressure gradient and particle count)
+ for run in runs
+-    history = select(run.metrics, :time, :v_l1, :v_l2, :dpdx, :dpdx_exact, :n_particles,
++    history = select(run.metrics, :time, :v_l1, :v_l2, :p_l2, :dpdx, :dpdx_exact, :n_particles,
+                      :total_mass, :momentum_x)
+     CSV.write(joinpath(output, "history_$(run.name).csv"), history)
+ end
+ 
+ println("E2 postprocessing ($(experiment_profile())) written to ", abspath(output))
+-println(convergence_table(uniform)[:, [:dx, :profile_l2, :profile_l2_order, :v_l2,
+-                                      :v_l2_order, :dpdx_error]])
+-println(convergence_table(refined)[:, [:dx, :profile_l2, :profile_l2_order, :v_l2,
+-                                      :v_l2_order, :dpdx_error]])
+-println(table[:, [:name, :n_particles_mean, :wall_time_stepping, :n_steps,
+-                  Symbol("flux_error_x0.5")]])
++columns = [:dx, :profile_l2, :profile_l2_order, :v_l2, :v_l2_order, :p_l2, :dpdx_error]
++for (name, rows) in (("uniform", uniform), ("study A", refined), ("study B", study_b))
++    println("\n", name)
++    show(stdout, convergence_table(rows)[:, columns]; allcols=true)
++end
++println()
++show(stdout,
++     table[:, [:name, :n_particles_steady, :dx_core, :dx_effective, :dpdx_std,
++               :wall_time_stepping, :n_steps, Symbol("flux_error_x0.5")]]; allcols=true)
++println()
+diff --git a/experiments/e2_pipe_flow/run.jl b/experiments/e2_pipe_flow/run.jl
+index d4dee46..90d7ada 100644
+--- a/experiments/e2_pipe_flow/run.jl
++++ b/experiments/e2_pipe_flow/run.jl
+@@ -1,38 +1,89 @@
+-# E2: pipe flow (plane Poiseuille flow), convergence with walls and open boundaries.
++# E2: plane Poiseuille flow, the error that refinement adds with walls and open boundaries.
+ #
+ #   julia --project=run -t 8 experiments/e2_pipe_flow/run.jl            # debug profile
+ #   julia --project=run -t 8 experiments/e2_pipe_flow/run.jl --full     # thesis results
+-#   ... --full --only=uniform                                              # a part of the sweep
++#   ... --full --only=uniform                                           # a part of the sweep
++#   ... --full --only=box_                                              # the box series
+ #
+-# The example `pipe_flow_2d_refinement.jl` with a parabolic inflow and initial velocity
+-# (see `poiseuille.jl`), mean velocity 1 and Re = U_mean H / ν = 100.
+-# Runs (study A of the plan):
+-# - uniform series: `particle_spacing` = Δx without refinement, walls and open boundaries
+-#   at Δx.
+-# - refined series (resolution ratio 2): `min_spacing` = Δx, `max_spacing` = 2Δx.
+-#   Walls and open boundaries are at `min_spacing`. The example refines the fluid near the
+-#   walls and open boundaries (spatial criterion) and in the boxes x < 0.15 and x > 0.85,
+-#   so the channel core between the boxes is coarse.
++# The example `poiseuille_flow_2d_refinement.jl` (parabolic inflow and initial condition,
++# mean velocity 1, Re = U_mean H / ν = 100, `SummationDensity`, Lastiwka open boundaries).
++# Runs:
++# - uniform series (`uniform_dx<Δx>`): `particle_spacing` = Δx without refinement, walls and
++#   open boundaries at Δx. The levels of the refined series and twice the coarsest level, so
++#   that every refined run has a uniform run at its fine and at its coarse spacing.
++# - series refined at the walls (`refined_max<2Δx>_min<Δx>`, study A, resolution ratio 2,
++#   and study B, ratios 2 and 4 at `max_spacing` = 0.02): walls and open boundaries at
++#   `min_spacing`. The fluid next to them and in the end boxes x < 0.15 and x > 0.85 is
++#   refined, so only the core of the channel is coarse. The runs start with the whole fluid
++#   at `min_spacing`, and the startup merges the particles in the core: when they start at
++#   `max_spacing`, the particles at the walls are split into seven particles with 4/7 of
++#   their mass, which are too heavy to merge again (see `LIMITATIONS.md` on
++#   `refinement/debug-poiseuille`).
++# - box series (`box_max<2Δx>_min<Δx>`, resolution ratio 2): walls, open boundaries and the
++#   fluid at `max_spacing`, and only the fluid in the box |x - L/2| < 0.2, |y - H/2| < 0.08 is
++#   refined to `min_spacing` (the setup of the time box E2 and of S1, `coarsebc=true` of
++#   `dev/debug_poiseuille/variants.jl`). The transition is inside the channel, away from
++#   walls and open boundaries, so this is the clean measurement of the transition.
++#
++# Settings (all runs): `ViscosityMorris` with `epsilon=1e-6` (`ViscosityAdami` dissipates too
++# much between particles of different masses, and `epsilon=0.01` too little at every
++# resolution), `HexagonalSplitting` (the default), `SerialUpdate` (with `ParallelUpdate`, the
++# order of the particles in a cell depends on the threads, which changes splits and merges).
++# Refined runs only:
++# - setting I of S1 (`dev/debug_shift/README.md` on `refinement/debug-shift`): the
++#   refinement shift with Eq. 15 of Haftu et al. (`pst_equilibrium=false`), converged, and
++#   the PST of the time integration with the neighbor weights of Eq. 15, Sun's tensile term
++#   and no momentum equation term. The uniform runs keep the default PST of the example.
++# - `split_velocity_gradient=true`: the new particles of a split get the velocity at their
++#   position from the velocity gradient instead of copying the velocity of the particle that
++#   is split. `--gradient=off` turns it off (prefix `nograd_`, for comparisons only).
++#
++# Every run also writes `x_profile.csv` (the error per x bin over the steady-state window),
++# since the error builds up along the channel (hand-off of the interface study, 2026-12-01).
++#
++# Profiles: `debug` (short), `full` (thesis), `check` (box 0.01 / 0.005 and its uniform bound
++# at 0.01, with the settings of `full`, to compare the setup with S1's box runs).
+ 
+ include(joinpath(@__DIR__, "..", "common", "harness.jl"))
+ include(joinpath(@__DIR__, "poiseuille.jl"))
+ 
+-example = joinpath(examples_dir(), "fluid", "pipe_flow_2d_refinement.jl")
++example = joinpath(examples_dir(), "fluid", "poiseuille_flow_2d_refinement.jl")
+ 
+-if is_full_profile()
+-    levels = [0.02, 0.01, 0.005, 0.0025]
++const profile = experiment_profile()
++
++if profile in ("full", "check")
++    # Fine spacings of the refined runs, coarse to fine
++    levels = profile == "full" ? [0.02, 0.01, 0.005, 0.0025] : Float64[]
++    box_levels = profile == "full" ? [0.01, 0.005, 0.0025] : [0.005]
++    study_b_max_spacing = profile == "full" ? 0.02 : nothing
++    study_b_ratios = [2, 4]
+     tspan = (0.0, 3.0)
+-    postprocess_dt = 0.05
++    # The pressure is noisy, so average over many samples
++    postprocess_dt = 0.01
+     snapshot_times = [2.0, 2.25, 2.5, 2.75, 3.0]
+     n_profile_points = 80
+ else
+     levels = [0.04, 0.02]
++    box_levels = [0.02]
++    study_b_max_spacing = 0.04
++    study_b_ratios = [2]
+     tspan = (0.0, 0.2)
+     postprocess_dt = 0.02
+     snapshot_times = [0.1, 0.2]
+     n_profile_points = 40
+ end
+ 
++const split_velocity_gradient = !("--gradient=off" in ARGS)
++
++# The refinement shift: the package defaults θ = 0.5 and 100 iterations, as in E1 (θ = 1 with
++# 20 iterations was 8.5% worse in the box at 0.01, `dev/debug_poiseuille/jobs_s1_e2_theta.txt`
++# on `refinement/debug-shift`). `conserve_momentum` stays off: it assumes a constant total
++# momentum, which is wrong with inflow and outflow.
++const shift_theta = 0.5
++const shift_iterations = 100
++refinement_shift() = ShiftingHaftu(; theta=shift_theta, max_iterations=shift_iterations,
++                                   pst_equilibrium=false)
++
+ const reynolds_number = 100.0
+ const fluid_density = 1000.0
+ const U_mean = 1.0
+@@ -43,78 +94,127 @@ const kinematic_viscosity = U_mean * channel_height / reynolds_number
+ flow = PoiseuilleFlow(; H=channel_height, L=channel_length, U_mean, kinematic_viscosity,
+                       density=fluid_density, region=(0.2, 0.8))
+ 
+-# Ma = 0.1 with the largest velocity
+-sound_speed = 10 * flow.U_max
+-
+-# x positions of the profiles, in the coarse core of the refined runs
++# x positions of the profiles
+ stations = [0.25, 0.5, 0.75]
+ 
+-inflow_velocity(x, _) = exact_velocity(flow, x)
++# The refined box of the box series
++const box_half_size = (0.2, 0.08)
++
++# The PST of the time integration: setting I for refined runs, the default for uniform runs
++function particle_shifting(refined)
++    refined || return ParticleShiftingTechnique()
++
++    return ParticleShiftingTechnique(; haftu_density=fluid_density,
++                                     haftu_tensile_term=false,
++                                     momentum_equation_term=nothing)
++end
+ 
+-# The tank `pipe` of the example with the exact velocity and pressure as initial condition,
+-# so that the run starts close to the steady state. With the pressure 0 of the example,
+-# the pressure gradient builds up in acoustic waves that take long to decay.
+-function pipe_tank(max_spacing, resolution_ratio)
++function initial_tank(spacing)
+     domain_size = (channel_length, channel_height)
+-    tank = RectangularTank(max_spacing, domain_size, domain_size, fluid_density;
+-                           n_layers=4, velocity=x -> exact_velocity(flow, x),
+-                           faces=(false, false, true, true), coordinates_eltype=Float64,
+-                           spacing_ratio=resolution_ratio)
+-
+-    for particle in axes(tank.fluid.coordinates, 2)
+-        tank.fluid.pressure[particle] = exact_pressure(flow,
+-                                                       tank.fluid.coordinates[:, particle])
++
++    return RectangularTank(spacing, domain_size, domain_size, fluid_density; n_layers=4,
++                           velocity=pos -> exact_velocity(flow, pos),
++                           pressure=pos -> exact_pressure(flow, pos),
++                           faces=(false, false, true, true), coordinates_eltype=Float64)
++end
++
++# The overrides of the example for the box series: everything at `max_spacing` except the
++# fluid in the box, which is refined to `min_spacing`
++function box_overrides(min_spacing, max_spacing)
++    box = (system, particle, v, u, semi) -> begin
++        x = TrixiParticles.current_coords(u, system, particle)
++        in_box = abs(x[1] - channel_length / 2) < box_half_size[1] &&
++                 abs(x[2] - channel_height / 2) < box_half_size[2]
++        return in_box ? min_spacing : max_spacing
+     end
+ 
+-    return tank
++    refinement = ParticleRefinement(; spacing_ratio=1.2, min_spacing, max_spacing,
++                                    smoothing_length_factor=1.5,
++                                    reference_density=fluid_density,
++                                    refinement_criteria=(SpatialRefinementCriterion(),
++                                                         SolutionRefinementCriterion(box)),
++                                    splitting_pattern=HexagonalSplitting(),
++                                    shifting_technique=refinement_shift(),
++                                    split_velocity_gradient)
++
++    # `min_spacing` of the example is the spacing of the walls and open boundaries
++    return (; pipe=initial_tank(max_spacing), min_spacing=max_spacing, refinement,
++            open_boundary_layers=6,
++            n_buffer_particles=2 * ceil(Int, channel_length * channel_height /
++                                             min_spacing^2),
++            max_points_per_cell=400)
+ end
+ 
+-function run_pipe(run_name; min_spacing, refined)
++# `case`: :uniform, :walls or :box
++function run_poiseuille(run_name; min_spacing, resolution_ratio, case)
++    refined = case != :uniform
++    refined && !split_velocity_gradient && (run_name = "nograd_" * run_name)
++
+     output_directory = results_directory(@__DIR__, run_name)
+     quantities = merge(poiseuille_quantities(flow),
+                        profile_snapshot_quantity(flow, output_directory, snapshot_times;
+                                                  stations, n_points=n_profile_points,
+-                                                 n_points_centerline=2 * n_profile_points))
++                                                 n_points_centerline=2 * n_profile_points),
++                       x_profile_quantity(flow, output_directory;
++                                          t_start=first(snapshot_times)))
+ 
+-    resolution_ratio = refined ? 2 : 1
+     max_spacing = resolution_ratio * min_spacing
+ 
+-    # Unrefined runs have no refinement buffer. Refined runs: the whole channel at
+-    # `min_spacing` is always enough.
+-    n_buffer_refinement_particles = refined ?
+-                                    ceil(Int, channel_height * channel_length /
+-                                              min_spacing^2) : 0
+-
+-    overrides = (; tspan, particle_spacing=max_spacing,
+-                 pipe=pipe_tank(max_spacing, resolution_ratio), sound_speed,
+-                 kinematic_viscosity,
+-                 reference_velocity_in=inflow_velocity, n_buffer_refinement_particles,
++    overrides = (; tspan, channel_height, channel_length, reynolds_number, fluid_density,
++                 mean_velocity=U_mean, particle_spacing=max_spacing, resolution_ratio,
++                 viscosity=ViscosityMorris(nu=kinematic_viscosity, epsilon=1e-6),
++                 particle_shifting_technique=particle_shifting(refined),
++                 update_strategy=SerialUpdate(),
+                  info_callback=InfoCallback(interval=is_full_profile() ? 1000 : 50))
+ 
+-    # Refined runs keep the refinement and the resolution ratio 2 of the example.
+-    # Note that `trixi_include` also replaces keyword arguments: overriding
+-    # `spacing_ratio` (the example's name for the resolution ratio) also replaces the
+-    # grading `spacing_ratio=1.2` in `ParticleRefinement(...)`. This is only safe for
+-    # the uniform runs, where `refinement` is replaced as a whole.
+-    if !refined
+-        overrides = merge(overrides, (; spacing_ratio=1, refinement=nothing,
+-                                      refinement_callback=nothing))
++    if case == :uniform
++        overrides = merge(overrides, (; refinement=nothing, refinement_callback=nothing))
++    elseif case == :walls
++        # The fluid starts at `min_spacing`, the walls as in the example
++        overrides = merge(overrides,
++                          (; pipe=initial_tank(min_spacing),
++                           refinement_shifting=refinement_shift(), split_velocity_gradient))
++    else
++        overrides = merge(overrides, box_overrides(min_spacing, max_spacing))
+     end
+ 
+     parameters = Dict("min_spacing" => min_spacing, "max_spacing" => max_spacing,
+                       "refined" => refined, "resolution_ratio" => resolution_ratio,
+-                      "sound_speed" => sound_speed, "reynolds_number" => reynolds_number,
++                      "case" => string(case), "boundary" => "lastiwka",
++                      "settings" => "final", "splitting" => refined ? "hexagonal" : "none",
++                      "shifting" => refined ? "I" : "default",
++                      "shift_theta" => shift_theta, "shift_iterations" => shift_iterations,
++                      "split_velocity_gradient" => refined && split_velocity_gradient,
++                      "initial_spacing" => case == :walls ? min_spacing : max_spacing,
++                      "reynolds_number" => reynolds_number,
+                       "U_max" => flow.U_max, "dpdx_exact" => -flow.G,
+                       "region" => collect(flow.region), "stations" => stations)
++    case == :box && (parameters["box_half_size"] = collect(box_half_size))
+ 
+     run_case(@__DIR__, run_name, example; overrides, quantities, postprocess_dt,
+              parameters)
+ end
+ 
+-for dx in levels
+-    run_pipe("uniform_dx$(dx)"; min_spacing=dx, refined=false)
++# Uniform series: the coarse and fine spacings of all refined runs
++uniform_levels = sort(unique(vcat([2 * dx for dx in levels], levels,
++                                  [2 * dx for dx in box_levels], box_levels)); rev=true)
++for dx in uniform_levels
++    run_poiseuille("uniform_dx$(dx)"; min_spacing=dx, resolution_ratio=1, case=:uniform)
++end
++
++# Series refined at the walls, study A and study B. Some pairs appear in both studies, so
++# collect the unique pairs (min_spacing, resolution_ratio).
++pairs_a = [(dx, 2) for dx in levels]
++pairs_b = isnothing(study_b_max_spacing) ? Tuple{Float64, Int}[] :
++          [(study_b_max_spacing / ratio, ratio) for ratio in study_b_ratios]
++
++for (min_spacing, resolution_ratio) in unique(vcat(pairs_a, pairs_b))
++    run_poiseuille("refined_max$(resolution_ratio * min_spacing)_min$(min_spacing)";
++                   min_spacing, resolution_ratio, case=:walls)
+ end
+ 
+-for dx in levels
+-    run_pipe("refined_max$(2 * dx)_min$(dx)"; min_spacing=dx, refined=true)
++# Box series
++for dx in box_levels
++    run_poiseuille("box_max$(2 * dx)_min$(dx)"; min_spacing=dx, resolution_ratio=2,
++                   case=:box)
+ end
+diff --git a/src/refinement/refinement.jl b/src/refinement/refinement.jl
+index 980cd79..9f6ef07 100644
+--- a/src/refinement/refinement.jl
++++ b/src/refinement/refinement.jl
+@@ -41,7 +41,7 @@ The fluid system needs a `buffer_size`, since splitting activates buffer particl
+ With a [`FullGridCellList`](@ref), the cells of the neighborhood searches that store the
+ particles of a fluid with refinement hold many more particles than without refinement,
+ since the cell size is determined by the coarsest particles. Therefore, the
+-`max_points_per_cell` of these cell lists is increased automatically to four times the
++`max_points_per_cell` of these cell lists is increased automatically to seven times the
+ number of particles in a cell with a uniform distribution at `min_spacing`.
+ A larger `max_points_per_cell` passed to the cell list is kept.
+ 
+@@ -142,10 +142,12 @@ end
+ # is the compact support of the largest smoothing length (see `search_smoothing_length`),
+ # but the cells can be filled with particles of the minimum spacing.
+ # Right after splitting, the new particles are even denser than a uniform distribution at
+-# the minimum spacing, until they are merged and shifted. In the 2D refinement examples,
+-# the fullest cell after splitting holds up to 3.1 times the particles of a uniform
+-# distribution, so a safety factor of 4 is used.
+-const REFINEMENT_POINTS_PER_CELL_FACTOR = 4
++# the minimum spacing, until they are merged and shifted. Before splitting, a cell holds
++# at most about as many particles as a uniform distribution at the minimum spacing. If one
++# refinement call splits all of them, each into the 7 particles of a 2D hexagonal split,
++# the cell holds up to 7 times as many. Such bursts happen: in a vortex street, one call
++# split 22 of the 27 particles of a cell into 155 particles, more than a factor of 4 allows.
++const REFINEMENT_POINTS_PER_CELL_FACTOR = 7
+ 
+ # Increase the cell capacity of `neighborhood_search` if it stores the particles
+ # of `neighbor` and `neighbor` is a fluid with refinement.
+diff --git a/test/refinement/cell_capacity.jl b/test/refinement/cell_capacity.jl
+index e472773..f8e0156 100644
+--- a/test/refinement/cell_capacity.jl
++++ b/test/refinement/cell_capacity.jl
+@@ -53,12 +53,12 @@
+                 fluid_boundary=capacity(nhs(fluid_system, boundary_system)))
+     end
+ 
+-    # Four times the number of particles of a uniform distribution at `min_spacing`
++    # Seven times the number of particles of a uniform distribution at `min_spacing`
+     function expected_capacity(semi)
+         fluid_system = semi.systems[1]
+         nhs = TrixiParticles.get_neighborhood_search(fluid_system, semi)
+ 
+-        return ceil(Int, 4 * prod(nhs.cell_size ./ min_spacing))
++        return ceil(Int, 7 * prod(nhs.cell_size ./ min_spacing))
+     end
+ 
+     @testset verbose=true "$(nameof(handler))" for handler in (SharedNHSHandler,

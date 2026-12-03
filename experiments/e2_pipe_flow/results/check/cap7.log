@@ -1,0 +1,271 @@
+
+████████╗██████╗ ██╗██╗  ██╗██╗██████╗  █████╗ ██████╗ ████████╗██╗ ██████╗██╗     ███████╗███████╗
+╚══██╔══╝██╔══██╗██║╚██╗██╔╝██║██╔══██╗██╔══██╗██╔══██╗╚══██╔══╝██║██╔════╝██║     ██╔════╝██╔════╝
+   ██║   ██████╔╝██║ ╚███╔╝ ██║██████╔╝███████║██████╔╝   ██║   ██║██║     ██║     █████╗  ███████╗
+   ██║   ██╔══██╗██║ ██╔██╗ ██║██╔═══╝ ██╔══██║██╔══██╗   ██║   ██║██║     ██║     ██╔══╝  ╚════██║
+   ██║   ██║  ██║██║██╔╝ ██╗██║██║     ██║  ██║██║  ██║   ██║   ██║╚██████╗███████╗███████╗███████║
+   ╚═╝   ╚═╝  ╚═╝╚═╝╚═╝  ╚═╝╚═╝╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝   ╚═╝ ╚═════╝╚══════╝╚══════╝╚══════╝
+
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Semidiscretization                                                                               │
+│ ══════════════════                                                                               │
+│ #spatial dimensions: ………………………… 2                                                                │
+│ #systems: ……………………………………………………… 3                                                                │
+│ neighborhood search: ………………………… GridNeighborhoodSearch                                           │
+│ total #particles: ………………………………… 69376                                                            │
+│ eltype: …………………………………………………………… Float64                                                          │
+│ coordinates eltype: …………………………… Float64                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ EntropicallyDampedSPHSystem{2}                                                                   │
+│ ══════════════════════════════                                                                   │
+│ #particles: ………………………………………………… 36000                                                            │
+│ #buffer_particles: ……………………………… 32000                                                            │
+│ density calculator: …………………………… SummationDensity                                                 │
+│ correction method: ……………………………… Nothing                                                          │
+│ viscosity: …………………………………………………… ViscosityMorris                                                  │
+│ ν₍EDAC₎: ………………………………………………………… ≈ 0.014                                                          │
+│ smoothing kernel: ………………………………… WendlandC2Kernel                                                 │
+│ shifting technique: …………………………… ParticleShiftingTechnique{true, …unTensileTerm{Float64}(1000.0)) │
+│ average pressure reduction: ……… yes                                                              │
+│ acceleration: …………………………………………… [0.0, 0.0]                                                       │
+│ surface tension: …………………………………… nothing                                                          │
+│ surface normal method: …………………… nothing                                                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ OpenBoundarySystem{2}                                                                            │
+│ ═════════════════════                                                                            │
+│ #particles: ………………………………………………… 32480                                                            │
+│ #buffer_particles: ……………………………… 32000                                                            │
+│ #boundary_zones: …………………………………… 2                                                                │
+│ fluid system: …………………………………………… EntropicallyDampedSPHSystem                                      │
+│ boundary model: ……………………………………… BoundaryModelCharacteristicsLastiwka                             │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ WallBoundarySystem{2}                                                                            │
+│ ═════════════════════                                                                            │
+│ #particles: ………………………………………………… 896                                                              │
+│ boundary model: ……………………………………… BoundaryModelDummyParticles(Adam…Extrapolation, ViscosityMorris) │
+│ movement function: ……………………………… nothing                                                          │
+│ adhesion coefficient: ……………………… 0.0                                                              │
+│ color: ……………………………………………………………… 0                                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ UpdateCallback                                                                                   │
+│ ══════════════                                                                                   │
+│ interval: ……………………………………………………… 1                                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ PostprocessCallback                                                                              │
+│ ═══════════════════                                                                              │
+│ dt: ……………………………………………………………………… 0.01                                                             │
+│ write file: ………………………………………………… always                                                           │
+│ exclude boundary: ………………………………… yes                                                              │
+│ filename: ……………………………………………………… metrics                                                          │
+│ output directory: ………………………………… /mnt/ssd/home/nschum25/experimen…ults/check/box_max0.01_min0.005 │
+│ append timestamp: ………………………………… no                                                               │
+│ write json file: …………………………………… no                                                               │
+│ write csv file: ……………………………………… yes                                                              │
+│ function1: …………………………………………………… n_particles                                                      │
+│ function2: …………………………………………………… total_mass                                                       │
+│ function3: …………………………………………………… momentum_x                                                       │
+│ function4: …………………………………………………… momentum_y                                                       │
+│ function5: …………………………………………………… h_min                                                            │
+│ function6: …………………………………………………… h_max                                                            │
+│ function7: …………………………………………………… wall_time                                                        │
+│ function8: …………………………………………………… max_rss_mb                                                       │
+│ function9: …………………………………………………… v_l1                                                             │
+│ function10: ………………………………………………… v_l2                                                             │
+│ function11: ………………………………………………… p_l1                                                             │
+│ function12: ………………………………………………… p_l2                                                             │
+│ function13: ………………………………………………… dpdx                                                             │
+│ function14: ………………………………………………… dpdx_error                                                       │
+│ function15: ………………………………………………… dpdx_exact                                                       │
+│ function16: ………………………………………………… profile_snapshot                                                 │
+│ function17: ………………………………………………… x_profile                                                        │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ParticleRefinementCallback                                                                       │
+│ ══════════════════════════                                                                       │
+│ interval: ……………………………………………………… 10                                                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Time integration                                                                                 │
+│ ════════════════                                                                                 │
+│ Start time: ………………………………………………… 0.0                                                              │
+│ Final time: ………………………………………………… 3.0                                                              │
+│ time integrator: …………………………………… RDPK3SpFSAL35                                                    │
+│ adaptive: ……………………………………………………… true                                                             │
+│ abstol: …………………………………………………………… 1.0e-5                                                           │
+│ reltol: …………………………………………………………… 0.001                                                            │
+│ controller: ………………………………………………… PIDController(beta=(0.7, -0.23, …iter=default_dt_factor_limiter) │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Environment information                                                                          │
+│ ═══════════════════════                                                                          │
+│ Julia version: ………………………………………… 1.13.4                                                           │
+│ parallelization backend: ……………… PolyesterBackend                                                 │
+│ #threads: ……………………………………………………… 4                                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+#timesteps:     50 │ Δt: 1.1642e-03 │ sim. time: 5.2256e-02 (1.742%)   │ run time: 5.1682e+01 s
+#timesteps:    100 │ Δt: 1.2454e-03 │ sim. time: 1.0356e-01 (3.452%)   │ run time: 6.3396e+01 s
+#timesteps:    150 │ Δt: 1.1192e-03 │ sim. time: 1.5888e-01 (5.296%)   │ run time: 7.4883e+01 s
+#timesteps:    200 │ Δt: 4.5027e-04 │ sim. time: 2.0000e-01 (6.667%)   │ run time: 8.5954e+01 s
+#timesteps:    250 │ Δt: 1.3619e-03 │ sim. time: 2.4798e-01 (8.266%)   │ run time: 9.6542e+01 s
+#timesteps:    300 │ Δt: 1.1801e-03 │ sim. time: 3.0338e-01 (10.113%)  │ run time: 1.0662e+02 s
+#timesteps:    350 │ Δt: 1.2896e-03 │ sim. time: 3.5445e-01 (11.815%)  │ run time: 1.1662e+02 s
+#timesteps:    400 │ Δt: 6.5798e-04 │ sim. time: 4.1000e-01 (13.667%)  │ run time: 1.2684e+02 s
+#timesteps:    450 │ Δt: 1.2525e-03 │ sim. time: 4.6578e-01 (15.526%)  │ run time: 1.3726e+02 s
+#timesteps:    500 │ Δt: 9.9503e-04 │ sim. time: 5.2100e-01 (17.367%)  │ run time: 1.4777e+02 s
+#timesteps:    550 │ Δt: 1.2769e-03 │ sim. time: 5.7511e-01 (19.170%)  │ run time: 1.5793e+02 s
+#timesteps:    600 │ Δt: 1.0585e-03 │ sim. time: 6.2796e-01 (20.932%)  │ run time: 1.6798e+02 s
+#timesteps:    650 │ Δt: 1.2145e-03 │ sim. time: 6.8346e-01 (22.782%)  │ run time: 1.7815e+02 s
+#timesteps:    700 │ Δt: 1.2649e-03 │ sim. time: 7.3852e-01 (24.617%)  │ run time: 1.8836e+02 s
+#timesteps:    750 │ Δt: 1.2426e-03 │ sim. time: 7.9329e-01 (26.443%)  │ run time: 1.9857e+02 s
+#timesteps:    800 │ Δt: 1.1205e-03 │ sim. time: 8.4392e-01 (28.131%)  │ run time: 2.0892e+02 s
+#timesteps:    850 │ Δt: 1.0476e-03 │ sim. time: 8.9815e-01 (29.938%)  │ run time: 2.1923e+02 s
+#timesteps:    900 │ Δt: 1.1733e-03 │ sim. time: 9.5293e-01 (31.764%)  │ run time: 2.2956e+02 s
+#timesteps:    950 │ Δt: 1.0913e-03 │ sim. time: 1.0094e+00 (33.646%)  │ run time: 2.3995e+02 s
+#timesteps:   1000 │ Δt: 9.0537e-04 │ sim. time: 1.0619e+00 (35.395%)  │ run time: 2.5032e+02 s
+#timesteps:   1050 │ Δt: 1.2153e-03 │ sim. time: 1.1143e+00 (37.144%)  │ run time: 2.6069e+02 s
+#timesteps:   1100 │ Δt: 1.0920e-03 │ sim. time: 1.1666e+00 (38.887%)  │ run time: 2.7097e+02 s
+#timesteps:   1150 │ Δt: 1.1238e-03 │ sim. time: 1.2211e+00 (40.704%)  │ run time: 2.8149e+02 s
+#timesteps:   1200 │ Δt: 1.0507e-03 │ sim. time: 1.2774e+00 (42.578%)  │ run time: 2.9180e+02 s
+#timesteps:   1250 │ Δt: 8.8852e-04 │ sim. time: 1.3318e+00 (44.394%)  │ run time: 3.0204e+02 s
+#timesteps:   1300 │ Δt: 1.2389e-03 │ sim. time: 1.3880e+00 (46.265%)  │ run time: 3.1260e+02 s
+#timesteps:   1350 │ Δt: 5.6796e-04 │ sim. time: 1.4406e+00 (48.019%)  │ run time: 3.2288e+02 s
+#timesteps:   1400 │ Δt: 1.0680e-04 │ sim. time: 1.4902e+00 (49.672%)  │ run time: 3.3319e+02 s
+#timesteps:   1450 │ Δt: 9.6008e-04 │ sim. time: 1.5410e+00 (51.365%)  │ run time: 3.4344e+02 s
+#timesteps:   1500 │ Δt: 1.1033e-03 │ sim. time: 1.5971e+00 (53.236%)  │ run time: 3.5370e+02 s
+#timesteps:   1550 │ Δt: 9.2678e-04 │ sim. time: 1.6500e+00 (55.000%)  │ run time: 3.6398e+02 s
+#timesteps:   1600 │ Δt: 9.2879e-04 │ sim. time: 1.7030e+00 (56.767%)  │ run time: 3.7433e+02 s
+#timesteps:   1650 │ Δt: 9.5482e-04 │ sim. time: 1.7593e+00 (58.642%)  │ run time: 3.8459e+02 s
+#timesteps:   1700 │ Δt: 7.6136e-04 │ sim. time: 1.8108e+00 (60.359%)  │ run time: 3.9486e+02 s
+#timesteps:   1750 │ Δt: 1.2468e-03 │ sim. time: 1.8644e+00 (62.146%)  │ run time: 4.0507e+02 s
+#timesteps:   1800 │ Δt: 3.4330e-04 │ sim. time: 1.9200e+00 (64.000%)  │ run time: 4.1533e+02 s
+#timesteps:   1850 │ Δt: 1.3451e-03 │ sim. time: 1.9741e+00 (65.803%)  │ run time: 4.2571e+02 s
+#timesteps:   1900 │ Δt: 1.3045e-03 │ sim. time: 2.0288e+00 (67.626%)  │ run time: 4.4038e+02 s
+#timesteps:   1950 │ Δt: 1.2080e-03 │ sim. time: 2.0785e+00 (69.282%)  │ run time: 4.5061e+02 s
+#timesteps:   2000 │ Δt: 1.1466e-03 │ sim. time: 2.1311e+00 (71.038%)  │ run time: 4.6093e+02 s
+#timesteps:   2050 │ Δt: 1.0453e-03 │ sim. time: 2.1872e+00 (72.908%)  │ run time: 4.7119e+02 s
+#timesteps:   2100 │ Δt: 1.3564e-03 │ sim. time: 2.2375e+00 (74.582%)  │ run time: 4.8149e+02 s
+#timesteps:   2150 │ Δt: 9.3614e-04 │ sim. time: 2.2909e+00 (76.365%)  │ run time: 4.9186e+02 s
+#timesteps:   2200 │ Δt: 1.2715e-03 │ sim. time: 2.3472e+00 (78.239%)  │ run time: 5.0212e+02 s
+#timesteps:   2250 │ Δt: 1.1356e-03 │ sim. time: 2.3997e+00 (79.991%)  │ run time: 5.1235e+02 s
+#timesteps:   2300 │ Δt: 1.2436e-03 │ sim. time: 2.4534e+00 (81.781%)  │ run time: 5.2261e+02 s
+#timesteps:   2350 │ Δt: 1.0329e-03 │ sim. time: 2.5037e+00 (83.455%)  │ run time: 5.3282e+02 s
+#timesteps:   2400 │ Δt: 1.1715e-03 │ sim. time: 2.5547e+00 (85.155%)  │ run time: 5.4334e+02 s
+#timesteps:   2450 │ Δt: 1.4831e-03 │ sim. time: 2.6094e+00 (86.981%)  │ run time: 5.5365e+02 s
+#timesteps:   2500 │ Δt: 1.2742e-03 │ sim. time: 2.6644e+00 (88.814%)  │ run time: 5.6406e+02 s
+#timesteps:   2550 │ Δt: 5.4095e-04 │ sim. time: 2.7200e+00 (90.667%)  │ run time: 5.7438e+02 s
+#timesteps:   2600 │ Δt: 1.1260e-03 │ sim. time: 2.7755e+00 (92.518%)  │ run time: 5.8473e+02 s
+#timesteps:   2650 │ Δt: 1.1302e-03 │ sim. time: 2.8311e+00 (94.371%)  │ run time: 5.9503e+02 s
+#timesteps:   2700 │ Δt: 8.6035e-04 │ sim. time: 2.8820e+00 (96.066%)  │ run time: 6.0524e+02 s
+#timesteps:   2750 │ Δt: 1.0026e-03 │ sim. time: 2.9310e+00 (97.700%)  │ run time: 6.1547e+02 s
+#timesteps:   2800 │ Δt: 1.2854e-03 │ sim. time: 2.9860e+00 (99.532%)  │ run time: 6.2579e+02 s
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Trixi simulation finished.
+  Final time:                            3.0
+  Time steps:                           2813 (accepted)       2834 (total)
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+┌ Info: Running box_max0.01_min0.005 (check)
+└   output_directory = "/mnt/ssd/home/nschum25/experiments/experiments/e2_pipe_flow/results/check/box_max0.01_min0.005"
+┌ Warning: Repository TrixiParticles has uncommitted changes, stored in diff_TrixiParticles.patch
+└ @ Main /mnt/ssd/home/nschum25/experiments/experiments/common/provenance.jl:146
+┌ Warning: Repository TrixiParticles has untracked code (not stored unless in `copy_files`)
+│   info["untracked_code"] =
+│    43-element Vector{SubString{String}}:
+│     "examples/fluid/poiseuille_flow_2d_refinement.jl"
+│     "experiments/e1_tgv/results/check/cap4_refined_n40_80/run.jl"
+│     "experiments/e1_tgv/results/check/cap4_refined_n40_80/run.toml"
+│     "experiments/e1_tgv/results/ch" ⋯ 32 bytes ⋯ "reen_vortex_2d_refinement.jl"
+│     ⋮
+│     "experiments/e2_pipe_flow/resu" ⋯ 40 bytes ⋯ "euille_flow_2d_refinement.jl"
+│     "experiments/e2_pipe_flow/results/check/run2_box_max0.01_min0.005/run.jl"
+│     "experiments/e2_pipe_flow/results/check/run2_box_max0.01_min0.005/run.toml"
+└ @ Main /mnt/ssd/home/nschum25/experiments/experiments/common/provenance.jl:149
+[ Info: You just called `trixi_include`. Julia may now compile the code, please be patient.
+                                          TrixiParticles.jl
+─────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                           Time                   Allocations
+                                                  ──────────────────────    ────────────────────────
+                Tot / % measured:                      630s / 95.2%             5.81GiB / 71.1%
+ ───────────────────────────────────────────────  ──────────────────────    ────────────────────────
+ Section                                  ncalls    time    %tot     avg      alloc    %tot      avg
+─────────────────────────────────────────────────────────────────────────────────────────────────────
+ kick!                                     17.0k    322s   53.7%  18.9ms     444MiB   10.5%  26.8KiB
+ ├─ update systems and nhs                 17.0k    186s   31.1%  11.0ms     287MiB    6.8%  17.3KiB
+ │  ├─ compute beta                        17.0k   66.8s   11.1%  3.93ms    70.2MiB    1.7%  4.23KiB
+ │  ├─ compute density                     17.0k   54.9s    9.2%  3.23ms    61.4MiB    1.5%  3.70KiB
+ │  ├─ compute average pressure            17.0k   49.1s    8.2%  2.89ms    38.9MiB    0.9%  2.34KiB
+ │  ├─ update nhs                          17.0k   7.65s    1.3%   451μs    2.07MiB    0.0%     128B
+ │  ├─ evaluate characteristics            17.0k   4.35s    0.7%   256μs    49.0MiB    1.2%  2.95KiB
+ │  ├─ compute boundary pressure           17.0k   2.06s    0.3%   121μs    26.4MiB    0.6%  1.59KiB
+ │  ├─ ~update systems and nhs~            17.0k   1.14s    0.2%  67.0μs    2.12KiB    0.0%    0.13B
+ │  ├─ deactivate out of bounds particle   34.0k   240ms    0.0%  7.05μs    34.0MiB    0.8%  1.02KiB
+ │  ├─ inverse state equation              17.0k  67.2ms    0.0%  3.96μs    4.67MiB    0.1%     288B
+ │  └─ update density diffusion            17.0k   399μs    0.0%  23.5ns          ∅       ∅        ∅
+ ├─ system interaction                     17.0k    135s   22.5%  7.95ms     157MiB    3.7%  9.47KiB
+ │  ├─ fluid1-fluid1                       17.0k    130s   21.7%  7.67ms    36.3MiB    0.9%  2.19KiB
+ │  ├─ fluid1-boundary3                    17.0k   2.48s    0.4%   146μs    26.4MiB    0.6%  1.59KiB
+ │  ├─ fluid1-open_boundary2               17.0k   2.02s    0.3%   119μs    54.9MiB    1.3%  3.31KiB
+ │  ├─ ~system interaction~                17.0k   300ms    0.0%  17.6μs    39.4MiB    0.9%  2.38KiB
+ │  ├─ open_boundary2-boundary3            17.0k   560μs    0.0%  33.0ns          ∅       ∅        ∅
+ │  ├─ open_boundary2-open_boundary2       17.0k   502μs    0.0%  29.6ns          ∅       ∅        ∅
+ │  ├─ open_boundary2-fluid1               17.0k   426μs    0.0%  25.1ns          ∅       ∅        ∅
+ │  ├─ boundary3-open_boundary2            17.0k   401μs    0.0%  23.6ns          ∅       ∅        ∅
+ │  ├─ boundary3-boundary3                 17.0k   396μs    0.0%  23.3ns          ∅       ∅        ∅
+ │  └─ boundary3-fluid1                    17.0k   394μs    0.0%  23.2ns          ∅       ∅        ∅
+ ├─ reset ∂v/∂t                            17.0k   347ms    0.1%  20.4μs     531KiB    0.0%    32.0B
+ └─ ~kick!~                                17.0k  20.5ms    0.0%  1.21μs       576B    0.0%    0.03B
+ refinement                                  281    169s   28.2%   601ms     397MiB    9.4%  1.41MiB
+ ├─ ~refinement~                             281    159s   26.5%   565ms     386MiB    9.1%  1.38MiB
+ ├─ update shifting                          281   4.20s    0.7%  14.9ms    1.06MiB    0.0%  3.86KiB
+ ├─ compute beta                             562   2.20s    0.4%  3.92ms    2.32MiB    0.1%  4.23KiB
+ ├─ compute density                          562   1.81s    0.3%  3.22ms    2.03MiB    0.0%  3.70KiB
+ ├─ compute average pressure                 562   1.62s    0.3%  2.89ms    1.29MiB    0.0%  2.34KiB
+ ├─ update nhs                               562   247ms    0.0%   440μs    70.2KiB    0.0%     128B
+ ├─ evaluate characteristics                 562   136ms    0.0%   243μs    1.62MiB    0.0%  2.95KiB
+ ├─ compute boundary pressure                562  66.5ms    0.0%   118μs     896KiB    0.0%  1.59KiB
+ ├─ deactivate out of bounds particle      1.12k  6.73ms    0.0%  5.99μs    1.12MiB    0.0%  1.02KiB
+ ├─ inverse state equation                   562  1.97ms    0.0%  3.51μs     158KiB    0.0%     288B
+ └─ update density diffusion                 562  13.5μs    0.0%  24.0ns          ∅       ∅        ∅
+ update callback                           2.81k   78.2s   13.0%  27.8ms    1.76GiB   42.6%   656KiB
+ ├─ update shifting                        2.81k   42.3s    7.1%  15.1ms    14.9MiB    0.4%  5.42KiB
+ ├─ update systems and nhs                 2.81k   31.7s    5.3%  11.3ms    72.8MiB    1.7%  26.5KiB
+ ├─ update open boundary                   2.81k   4.14s    0.7%  1.47ms    1.67GiB   40.5%   624KiB
+ │  ├─ check domain                        2.81k   4.05s    0.7%  1.44ms    1.67GiB   40.4%   622KiB
+ │  ├─ update boundary quantities          2.81k  83.7ms    0.0%  29.8μs    4.94MiB    0.1%  1.80KiB
+ │  └─ ~update open boundary~              2.81k  5.99ms    0.0%  2.13μs       400B    0.0%    0.14B
+ ├─ ~update callback~                      2.81k  15.2ms    0.0%  5.41μs       848B    0.0%    0.30B
+ └─ apply particle shifting                2.81k  68.5μs    0.0%  24.4ns          ∅       ∅        ∅
+ apply postprocess cb                        300   20.0s    3.3%  66.5ms    1.36GiB   33.0%  4.66MiB
+ ├─ ~apply postprocess cb~                   300   9.90s    1.7%  33.0ms     667MiB   15.8%  2.22MiB
+ ├─ update dvdu                              300   6.82s    1.1%  22.7ms     724MiB   17.1%  2.41MiB
+ └─ update systems and nhs                   300   3.25s    0.5%  10.8ms    5.57MiB    0.1%  19.0KiB
+ refinement startup                            1   10.7s    1.8%   10.7s     163MiB    3.9%   163MiB
+ ├─ ~refinement startup~                       1   10.6s    1.8%   10.6s     163MiB    3.9%   163MiB
+ ├─ update shifting                            1  18.0ms    0.0%  18.0ms    3.86KiB    0.0%  3.86KiB
+ ├─ compute beta                               2  4.76ms    0.0%  2.38ms    8.47KiB    0.0%  4.23KiB
+ ├─ compute density                            2  4.48ms    0.0%  2.24ms    7.41KiB    0.0%  3.70KiB
+ ├─ compute average pressure                   2  3.44ms    0.0%  1.72ms    4.69KiB    0.0%  2.34KiB
+ ├─ update nhs                                 2   737μs    0.0%   369μs       256B    0.0%     128B
+ ├─ evaluate characteristics                   2   472μs    0.0%   236μs    5.91KiB    0.0%  2.95KiB
+ ├─ compute boundary pressure                  2   229μs    0.0%   115μs    3.19KiB    0.0%  1.59KiB
+ ├─ deactivate out of bounds particle          4   103μs    0.0%  25.7μs    4.09KiB    0.0%  1.02KiB
+ ├─ inverse state equation                     2  9.69μs    0.0%  4.85μs       576B    0.0%     288B
+ └─ update density diffusion                   2  40.0ns    0.0%  20.0ns          ∅       ∅        ∅
+ drift!                                    17.0k   138ms    0.0%  8.14μs    27.7MiB    0.7%  1.67KiB
+─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+

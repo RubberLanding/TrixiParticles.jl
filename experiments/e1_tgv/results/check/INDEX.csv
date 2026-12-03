@@ -1,0 +1,6 @@
+id,started,tier,status,script,args,commit,main_metric,directory
+"20261201-153920_uniform_n40","2026-12-01T15:39:20.437","3","done","run.jl","--profile=check --only=uniform","151800632+dirty","n_particles_final=1600","uniform_n40"
+"20261201-153923_nograd_refined_n40_80","2026-12-01T15:39:23.858","3","done","run.jl","--profile=check --gradient=off --only=refined","151800632+dirty","n_particles_final=3596","nograd_refined_n40_80"
+"20261201-153922_refined_n40_80","2026-12-01T15:39:22.709","3","done","run.jl","--profile=check --only=refined","151800632+dirty","n_particles_final=3625","refined_n40_80"
+"20261201-173852_refined_n40_80","2026-12-01T17:38:52.150","3","done","run.jl","--profile=check --only=refined","a9a93d9f7+dirty","n_particles_final=3599","refined_n40_80"
+"20261202-174345_refined_n40_80","2026-12-02T17:43:45.641","3","done","run.jl","--profile=check --only=refined","7d9eadbbf+dirty","n_particles_final=3599","refined_n40_80"

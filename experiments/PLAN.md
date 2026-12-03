@@ -291,8 +291,17 @@ unless seeds are given.
    crash is a burst, not a build-up. One refinement call split 22 of a cell's 27 particles into 7
    each, 155 particles against a capacity of about 152. I and psteq carry the same worst case at
    t = 20. Fix: item 11.
-9. E1 check with the final settings (θ 0.5 / 100, `conserve_momentum`, gradient) running. Then
-   commit both `run.jl`, freeze, and the final E1/E2 runs (from the export of item 10).
+9. **Done: E1 check with the final settings** (θ 0.5 / 100, `conserve_momentum`, gradient;
+   `run.jl --profile=check`, refined n = 40, run `20261201-173852`, folder `cap4_refined_n40_80`):
+   at t = 1 v_l2 1.005 % (box 1.275 %), p_l2 11.2 % (box 8.1 %); uniform n = 40 1.184 %
+   (0.970 %), 23.4 % (18.8 %). Two A/B copies ran at the same time (untracked folders
+   `e1_tgv_ab_*`, same `src`, one run each), evaluated only on 2026-12-03:
+   `conserve_momentum=false` 1.104 % (1.309 %), p 10.3 % (6.8 %); θ = 1 / 20 with
+   `conserve_momentum` 0.919 % (1.094 %), p 13.9 % (9.0 %), wall 1022 against 1052 s. So in E1,
+   θ = 1 / 20 is lower in velocity (box −0.18 pp, above the noise of about 0.05 pp of item 4) and
+   higher in pressure (box +0.8 pp): a mixed result, not a reason by itself to reopen item 6
+   ("explain, don't tune"). Both `run.jl` committed 2026-12-03. Then freeze and the final E1/E2
+   runs (from the export of item 10).
 10. **Reproduction repository (decided by the user, 2026-12-02).** What other people get to
     reproduce the main results: a new public repository, not a branch of the public fork,
     generated from the frozen commit. **The export comes before the thesis runs**, because
@@ -319,12 +328,26 @@ unless seeds are given.
     `REFINEMENT_POINTS_PER_CELL_FACTOR` 4 -> 7 (`src/refinement/refinement.jl:148`), for every
     setting: 7 is the number of particles a 2D hexagonal split makes. At E3's ratio 2 a fluid cell
     then holds about 265 particles instead of 152. To-dos:
-    - wait for the check run `~/e3_shift/capF` (factor 7) to pass t ≈ 18 (expected around
-      17:30-18:00 on 2026-12-02; the S1 session reports), then change the constant here;
-    - the constant only sizes the cell lists, so with `SerialUpdate()` results should stay the
-      same bit for bit: confirm with `--profile=check` of E1 and E2 (items 2 and 5);
+    - **Done: check run `~/e3_shift/capF`** (F, E3 D20 ratio 2, factor 7): reached t = 20 at
+      17:53 (exit code 0); identical to the original F on all 1798 metrics rows up to t = 17.97;
+      against D80 over t in [10, 20]: Cd +3.8 %, Cl amplitude +5.2 %, St −0.6 % (I: +3.6 / +2.4 /
+      −0.8 %); no clustering at t = 20 (as I: 78 light particles, at most 51 in a 0.03 × 0.03
+      cell); peak memory 1460 MB (I: 1517 MB). One run each. Source: `refinement/debug-shift`,
+      `dev/debug_shift/README.md` "Does F run through with the cell capacity factor 7?", `LOG.md`
+      2026-12-02 17:58, run `runs/e3_capF_refined_D20_ratio2_vorticity_rings_shiftF`
+      (uncommitted at 17:58; pin the commit once committed);
+    - constant changed here (2026-12-02 17:43, uncommitted), docstring and
+      `test/refinement/cell_capacity.jl` with it (15/15 pass, run in the `run/` environment);
+    - **Done: bit for bit unchanged** (`--profile=check`, factor 4 against 7; metrics without
+      wall time and memory, `summary.json`, every other output CSV): E1 refined n = 40
+      `20261201-173852` (factor 4, `cap4_refined_n40_80`) against `20261202-174345`
+      (`refined_n40_80`), 49 rows; E2 box 0.01 / 0.005 `20261202-173609` (factor 4,
+      `cap4_box_max0.01_min0.005`) against `20261202-174740` (`box_max0.01_min0.005`), 301 rows.
+      Same `src` otherwise (`a9a93d9` = `7d9eadb`), same `run.jl`. The E2 run with factor 4 is
+      also E2's check with the final settings (item 9);
+    - **Done: committed** as `febfd14` (2026-12-03);
     - a correctness fix, so it also goes to `refinement/benchmark`
-      (`src/refinement/refinement.jl:137` there);
+      (`src/refinement/refinement.jl:137` there): postponed by the user (2026-12-03);
     - E3 runs started before the change still have factor 4: runs past t ≈ 18, or at finer
       resolutions, can hit the same crash.
 
@@ -431,4 +454,4 @@ not recorded. Branches: `tgv` = `refinement/debug-tgv`, `pois` = `refinement/deb
 | 2026-12-02 | Reproduction repository: new public repo exported from the frozen commit, thesis runs from the export, benchmark scripts of the performance chapter included | user, choice; section 5, item 10 |
 | 2026-12-02 | E3 uses θ = 1 with 20 iterations; E1 and E2 keep θ = 0.5 with 100 (closes section 5, item 6) | user; `refinement/debug-shift` at `f060eff`: `dev/debug_shift/README.md` "Is θ = 0.5 with 100 iterations worth its cost in E3?", log `SHIFT_AMOUNT.md` 2026-12-02 12:40. E3 D20 ratio 2: I100 is not more accurate (Cd / Cl amplitude / St +3.9 / +4.0 / −0.9 % against +3.6 / +2.4 / −0.8 %) and costs 22 % more wall time; one run each |
 | 2026-12-02 | E3 runs use setting I. F is presented in the thesis as a valid alternative with its own caveats, not run in E3's studies (refines "F dropped" of 2026-12-01) | user; `refinement/debug-shift` at `f060eff`: `dev/debug_shift/README.md` "Transfer to E3" (justification and caveats) |
-| 2026-12-02 | Cell capacity covers a full split: `REFINEMENT_POINTS_PER_CELL_FACTOR` 4 -> 7 (`src/refinement/refinement.jl:148`), for every setting | user; `refinement/debug-shift` at `f060eff`: log `SHIFT_AMOUNT.md` 2026-12-02 (correction of 16:45), `f_crash_check.py`. F's E3 crash at t ≈ 17.97 was one call splitting 22 of a cell's 27 particles into 7 each (155 particles against a capacity of about 152); I and psteq carry the same worst case at t = 20. Check run `~/e3_shift/capF` (factor 7), result expected around 18:00; section 5, item 11 |
+| 2026-12-02 | Cell capacity covers a full split: `REFINEMENT_POINTS_PER_CELL_FACTOR` 4 -> 7 (`src/refinement/refinement.jl:148`), for every setting | user; `refinement/debug-shift` at `f060eff`: log `SHIFT_AMOUNT.md` 2026-12-02 (correction of 16:45), `f_crash_check.py`. F's E3 crash at t ≈ 17.97 was one call splitting 22 of a cell's 27 particles into 7 each (155 particles against a capacity of about 152); I and psteq carry the same worst case at t = 20. Check run `~/e3_shift/capF` (factor 7) reached t = 20, identical before the crash point; section 5, item 11 |

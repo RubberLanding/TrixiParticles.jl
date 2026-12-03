@@ -1,0 +1,44 @@
+{
+  "max_rss_mb": 1138.42578125,
+  "n_particles_final": 8197,
+  "n_steps_accepted": 2792,
+  "n_steps_rejected": 25,
+  "n_threads": 4,
+  "parameters": {
+    "U_max": 1.5,
+    "boundary": "lastiwka",
+    "box_half_size": [
+      0.2,
+      0.08
+    ],
+    "case": "box",
+    "dpdx_exact": -299.99999999999994,
+    "example": "poiseuille_flow_2d_refinement.jl",
+    "initial_spacing": 0.01,
+    "max_spacing": 0.01,
+    "min_spacing": 0.005,
+    "profile": "check",
+    "refined": true,
+    "region": [
+      0.2,
+      0.8
+    ],
+    "resolution_ratio": 2,
+    "reynolds_number": 100.0,
+    "run_name": "box_max0.01_min0.005",
+    "settings": "final",
+    "shift_iterations": 100,
+    "shift_theta": 0.5,
+    "shifting": "I",
+    "split_velocity_gradient": true,
+    "splitting": "hexagonal",
+    "stations": [
+      0.25,
+      0.5,
+      0.75
+    ]
+  },
+  "retcode": "Success",
+  "t_end": 3.0,
+  "wall_time": 1032.596252546
+}

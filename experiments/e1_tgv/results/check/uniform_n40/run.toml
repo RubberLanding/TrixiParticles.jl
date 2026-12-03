@@ -1,0 +1,65 @@
+args = ["--profile=check", "--only=uniform"]
+finished = "2026-12-01T15:40:52.047"
+host = "pcm016"
+id = "20261201-153920_uniform_n40"
+julia = "1.13.4"
+name = "uniform_n40"
+script = "/mnt/ssd/home/nschum25/experiments/experiments/e1_tgv/run.jl"
+started = "2026-12-01T15:39:20.437"
+status = "done"
+threads = 4
+tier = 3
+wall_time_s = 91.61
+working_directory = "/mnt/ssd/home/nschum25/experiments"
+
+[environment]
+hash = "f82e3c89ecd4"
+project = "/mnt/ssd/home/nschum25/experiments/run/Project.toml"
+stored = "environments/f82e3c89ecd4"
+
+[metrics]
+max_rss_mb = 938.19140625
+n_particles_final = 1600
+n_steps_accepted = 2198
+n_steps_rejected = 0
+n_threads = 4
+retcode = "Success"
+t_end = 1.0
+wall_time = 88.98568745
+
+[parameters]
+box_max = [0.65, 0.6]
+box_min = [0.25, 0.2]
+example = "taylor_green_vortex_2d_refinement.jl"
+max_spacing = 0.025
+min_spacing = 0.025
+particle_spacing = 0.025
+profile = "check"
+refined = false
+refinement_spacing_ratio = 1.2
+resolution_ratio = 1.0
+run_name = "uniform_n40"
+shifting = "default"
+split_velocity_gradient = false
+t_relax = 0.2
+
+[repositories.PointNeighbors]
+branch = "ef/tree-parallel"
+commit = "4842a89b03c111286dd098322254cc72891f3725"
+dirty = false
+git = true
+modified = []
+path = "/mnt/ssd/home/nschum25/PointNeighbors.jl"
+untracked_code = []
+
+[repositories.TrixiParticles]
+branch = "refinement/experiments"
+commit = "1518006325c3817146538506bff80a3b26026bf6"
+dirty = true
+git = true
+modified = ["experiments/common/postprocess_util.jl", "experiments/e1_tgv/postprocess.jl", "experiments/e1_tgv/run.jl", "experiments/e1_tgv/tgv_quantities.jl", "experiments/e2_pipe_flow/poiseuille.jl", "experiments/e2_pipe_flow/postprocess.jl", "experiments/e2_pipe_flow/run.jl"]
+path = "/mnt/ssd/home/nschum25/experiments"
+untracked_code = ["examples/fluid/poiseuille_flow_2d_refinement.jl", "experiments/e2_pipe_flow/plot_bounds.py"]
+
+[repositories.script]
+same_as = "TrixiParticles"

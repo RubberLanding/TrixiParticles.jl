@@ -24,8 +24,9 @@ struct TaylorGreenVortex
     box_max::NTuple{2, Float64}
 end
 
-function TaylorGreenVortex(; U=1.0, reynolds_number=100.0, box_min=(0.35, 0.35),
-                           box_max=(0.65, 0.65))
+# The refinement box of E1, off-center and not symmetric to the vortices
+function TaylorGreenVortex(; U=1.0, reynolds_number=100.0, box_min=(0.25, 0.20),
+                           box_max=(0.65, 0.60))
     return TaylorGreenVortex(U, -8pi^2 / reynolds_number, box_min, box_max)
 end
 

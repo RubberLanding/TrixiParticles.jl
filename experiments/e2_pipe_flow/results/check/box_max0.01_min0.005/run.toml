@@ -1,0 +1,73 @@
+args = ["--profile=check", "--only=box_"]
+finished = "2026-12-02T17:59:01.541"
+host = "pcm016"
+id = "20261202-174740_box_max0.01_min0.005"
+julia = "1.13.4"
+name = "box_max0.01_min0.005"
+script = "/mnt/ssd/home/nschum25/experiments/experiments/e2_pipe_flow/run.jl"
+started = "2026-12-02T17:47:40.973"
+status = "done"
+threads = 4
+tier = 3
+wall_time_s = 680.568
+working_directory = "/mnt/ssd/home/nschum25/experiments"
+
+[environment]
+hash = "f82e3c89ecd4"
+project = "/mnt/ssd/home/nschum25/experiments/run/Project.toml"
+stored = "environments/f82e3c89ecd4"
+
+[metrics]
+max_rss_mb = 1189.2265625
+n_particles_final = 8209
+n_steps_accepted = 2813
+n_steps_rejected = 21
+n_threads = 4
+retcode = "Success"
+t_end = 3.0
+wall_time = 678.606176272
+
+[parameters]
+U_max = 1.5
+boundary = "lastiwka"
+box_half_size = [0.2, 0.08]
+case = "box"
+dpdx_exact = -299.99999999999994
+example = "poiseuille_flow_2d_refinement.jl"
+initial_spacing = 0.01
+max_spacing = 0.01
+min_spacing = 0.005
+profile = "check"
+refined = true
+region = [0.2, 0.8]
+resolution_ratio = 2
+reynolds_number = 100.0
+run_name = "box_max0.01_min0.005"
+settings = "final"
+shift_iterations = 100
+shift_theta = 0.5
+shifting = "I"
+split_velocity_gradient = true
+splitting = "hexagonal"
+stations = [0.25, 0.5, 0.75]
+
+[repositories.PointNeighbors]
+branch = "ef/tree-parallel"
+commit = "4842a89b03c111286dd098322254cc72891f3725"
+dirty = false
+git = true
+modified = []
+path = "/mnt/ssd/home/nschum25/PointNeighbors.jl"
+untracked_code = []
+
+[repositories.TrixiParticles]
+branch = "refinement/experiments"
+commit = "7d9eadbbf92ce3440e43ddb24da8d5245926a0d1"
+dirty = true
+git = true
+modified = ["experiments/common/postprocess_util.jl", "experiments/e1_tgv/postprocess.jl", "experiments/e1_tgv/run.jl", "experiments/e1_tgv/tgv_quantities.jl", "experiments/e2_pipe_flow/poiseuille.jl", "experiments/e2_pipe_flow/postprocess.jl", "experiments/e2_pipe_flow/run.jl", "src/refinement/refinement.jl", "test/refinement/cell_capacity.jl"]
+path = "/mnt/ssd/home/nschum25/experiments"
+untracked_code = ["examples/fluid/poiseuille_flow_2d_refinement.jl", "experiments/e1_tgv/results/check/cap4_refined_n40_80/run.jl", "experiments/e1_tgv/results/check/cap4_refined_n40_80/run.toml", "experiments/e1_tgv/results/check/cap4_refined_n40_80/taylor_green_vortex_2d_refinement.jl", "experiments/e1_tgv/results/check/environments/f82e3c89ecd4/Project.toml", "experiments/e1_tgv/results/check/refined_n40_80/run.jl", "experiments/e1_tgv/results/check/refined_n40_80/run.toml", "experiments/e1_tgv/results/check/refined_n40_80/taylor_green_vortex_2d_refinement.jl", "experiments/e1_tgv/results/check/t1i20_nograd_refined_n40_80/run.jl", "experiments/e1_tgv/results/check/t1i20_nograd_refined_n40_80/run.toml", "experiments/e1_tgv/results/check/t1i20_nograd_refined_n40_80/taylor_green_vortex_2d_refinement.jl", "experiments/e1_tgv/results/check/t1i20_refined_n40_80/run.jl", "experiments/e1_tgv/results/check/t1i20_refined_n40_80/run.toml", "experiments/e1_tgv/results/check/t1i20_refined_n40_80/taylor_green_vortex_2d_refinement.jl", "experiments/e1_tgv/results/check/uniform_n40/run.jl", "experiments/e1_tgv/results/check/uniform_n40/run.toml", "experiments/e1_tgv/results/check/uniform_n40/taylor_green_vortex_2d_refinement.jl", "experiments/e1_tgv_ab_t05_nocons/postprocess.jl", "experiments/e1_tgv_ab_t05_nocons/results/check/environments/f82e3c89ecd4/Project.toml", "experiments/e1_tgv_ab_t05_nocons/results/check/refined_n40_80/run.jl", "experiments/e1_tgv_ab_t05_nocons/results/check/refined_n40_80/run.toml", "experiments/e1_tgv_ab_t05_nocons/results/check/refined_n40_80/taylor_green_vortex_2d_refinement.jl", "experiments/e1_tgv_ab_t05_nocons/run.jl", "experiments/e1_tgv_ab_t05_nocons/tgv_quantities.jl", "experiments/e1_tgv_ab_t1_cons/postprocess.jl", "experiments/e1_tgv_ab_t1_cons/results/check/environments/f82e3c89ecd4/Project.toml", "experiments/e1_tgv_ab_t1_cons/results/check/refined_n40_80/run.jl", "experiments/e1_tgv_ab_t1_cons/results/check/refined_n40_80/run.toml", "experiments/e1_tgv_ab_t1_cons/results/check/refined_n40_80/taylor_green_vortex_2d_refinement.jl", "experiments/e1_tgv_ab_t1_cons/run.jl", "experiments/e1_tgv_ab_t1_cons/tgv_quantities.jl", "experiments/e2_pipe_flow/plot_bounds.py", "experiments/e2_pipe_flow/results/check/cap4_box_max0.01_min0.005/poiseuille_flow_2d_refinement.jl", "experiments/e2_pipe_flow/results/check/cap4_box_max0.01_min0.005/run.jl", "experiments/e2_pipe_flow/results/check/cap4_box_max0.01_min0.005/run.toml", "experiments/e2_pipe_flow/results/check/cap7_after_cap4.sh", "experiments/e2_pipe_flow/results/check/environments/f82e3c89ecd4/Project.toml", "experiments/e2_pipe_flow/results/check/run1_box_max0.01_min0.005/poiseuille_flow_2d_refinement.jl", "experiments/e2_pipe_flow/results/check/run1_box_max0.01_min0.005/run.jl", "experiments/e2_pipe_flow/results/check/run1_box_max0.01_min0.005/run.toml", "experiments/e2_pipe_flow/results/check/run2_box_max0.01_min0.005/poiseuille_flow_2d_refinement.jl", "experiments/e2_pipe_flow/results/check/run2_box_max0.01_min0.005/run.jl", "experiments/e2_pipe_flow/results/check/run2_box_max0.01_min0.005/run.toml"]
+
+[repositories.script]
+same_as = "TrixiParticles"
