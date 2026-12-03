@@ -68,6 +68,17 @@ sed 's|^path = "../../PointNeighbors.jl"$|path = "../PointNeighbors.jl"|' \
     "$RUN_ENV/Manifest.toml" > "$OUT/run/Manifest.toml"
 grep -q '^path = "../PointNeighbors.jl"$' "$OUT/run/Manifest.toml"
 
+# The project hash of the Manifest covers the PointNeighbors path: update it, and check that
+# nothing else of the environment changes
+cp "$OUT/run/Manifest.toml" "$OUT/run/Manifest.toml.orig"
+julia --project="$OUT/run" -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
+if ! diff <(grep -v '^project_hash = ' "$OUT/run/Manifest.toml.orig") \
+          <(grep -v '^project_hash = ' "$OUT/run/Manifest.toml"); then
+    echo "error: Pkg.resolve changed the environment" >&2
+    exit 1
+fi
+rm "$OUT/run/Manifest.toml.orig"
+
 MANIFEST_SHA=$(sha256sum "$RUN_ENV/Manifest.toml" | cut -d' ' -f1)
 JULIA_VERSION=$(sed -n 's/^julia_version = "\(.*\)"$/\1/p' "$RUN_ENV/Manifest.toml")
 
