@@ -166,9 +166,15 @@ code freeze), and which opt-in fixes come along.
 
 ## 5. Code freeze and final runs
 
-One frozen commit for all thesis runs of the experiments, shared with stage 2 of the benchmarks
-(`benchmarks/PLAN.md`, "Stage 2"). Condition there: E1 and E2 done, E3 passed its gate, no `src`
-change open.
+**Two frozen commits (user, 2026-12-03; replaces "one frozen commit for all thesis runs").**
+F1 for the final E1 and E2 runs, frozen now, so that they don't wait for E3. F2 later for E3 and
+stage 2 of the benchmarks (`benchmarks/PLAN.md`, "Stage 2"; condition there: E1 and E2 done, E3
+passed its gate, no `src` change open). F2 can add what E3 and the benchmarks need (the
+`SortingCallback` fix for `PolyesterBackend`, the restart code, performance changes). F2 is valid
+for the thesis only if E1's and E2's `--profile=check` runs reproduce on it: bit for bit, or
+within the run-to-run noise where a change alters rounding (then stated in the thesis). The
+published repository (item 10) is exported from F2 and contains the E1/E2 drivers of F1.
+Run folder of F1: `~/refinement/investigations/e12_final` (`README.md` there).
 
 To decide before the freeze (OPEN):
 - `split_velocity_gradient` and `conserve_momentum`: on or off in the thesis runs;
@@ -455,3 +461,5 @@ not recorded. Branches: `tgv` = `refinement/debug-tgv`, `pois` = `refinement/deb
 | 2026-12-02 | E3 uses θ = 1 with 20 iterations; E1 and E2 keep θ = 0.5 with 100 (closes section 5, item 6) | user; `refinement/debug-shift` at `f060eff`: `dev/debug_shift/README.md` "Is θ = 0.5 with 100 iterations worth its cost in E3?", log `SHIFT_AMOUNT.md` 2026-12-02 12:40. E3 D20 ratio 2: I100 is not more accurate (Cd / Cl amplitude / St +3.9 / +4.0 / −0.9 % against +3.6 / +2.4 / −0.8 %) and costs 22 % more wall time; one run each |
 | 2026-12-02 | E3 runs use setting I. F is presented in the thesis as a valid alternative with its own caveats, not run in E3's studies (refines "F dropped" of 2026-12-01) | user; `refinement/debug-shift` at `f060eff`: `dev/debug_shift/README.md` "Transfer to E3" (justification and caveats) |
 | 2026-12-02 | Cell capacity covers a full split: `REFINEMENT_POINTS_PER_CELL_FACTOR` 4 -> 7 (`src/refinement/refinement.jl:148`), for every setting | user; `refinement/debug-shift` at `f060eff`: log `SHIFT_AMOUNT.md` 2026-12-02 (correction of 16:45), `f_crash_check.py`. F's E3 crash at t ≈ 17.97 was one call splitting 22 of a cell's 27 particles into 7 each (155 particles against a capacity of about 152); I and psteq carry the same worst case at t = 20. Check run `~/e3_shift/capF` (factor 7) reached t = 20, identical before the crash point; section 5, item 11 |
+| 2026-12-03 | Two frozen commits: F1 for E1 and E2 now, F2 later for E3 and benchmark stage 2; F2 is valid for the thesis only if E1's and E2's `--profile=check` reproduce on it (bit for bit, or within the noise where rounding changes) | user, choice (so that the final E1/E2 runs don't wait for E3's `src` needs); section 5 |
+| 2026-12-03 | PointNeighbors `4842a89` goes into the export and the run folders as a copy (`git archive`), not as a tagged upstream commit | user, choice; section 5, item 10 |
