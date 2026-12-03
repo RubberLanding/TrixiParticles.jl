@@ -125,12 +125,36 @@ code freeze), and which opt-in fixes come along.
   - Gate, part 1 (uniform D/Δx = 10, t = 20): example and adapted settings agree within 0.5%.
     The Cl amplitude is far too low at this resolution.
   - The St detector counted a noise crossing. A fix is in the worktree, uncommitted.
-  - The reference (uniform D/Δx = 80, t = 30) has been running since 2026-11-28, from the frozen
-    code in `~/e3_reference` (`README.md` there), 64 threads, about 4.2 days. It uses
-    `ParallelUpdate()` (user's choice, 2026-11-28): `SerialUpdate()` took 5.3 s/step at this size
-    (about 9.8 days), and a restart already differs at the integrator tolerance.
+  - The reference (uniform D/Δx = 80, t = 30) ended 2026-12-02 17:32 (seg02, retcode Success),
+    from the frozen code in `~/refinement/investigations/e3_reference` (`README.md` there),
+    64 threads; output in `experiments/e3_vortex_street/results/reference/uniform_D80_rings/` of
+    `~/refinement/investigations/debug-vortex-street`. It uses `ParallelUpdate()` (user's
+    choice, 2026-11-28: `SerialUpdate()` took 5.3 s/step, about 9.8 days, and a restart already
+    differs at the integrator tolerance) and `SortingCallback(dt=0.05)` from t = 1.5 (patched
+    for `PolyesterBackend`). S1 already compares its D20 runs with it over t in [10, 20].
+    Uniform runs keep the default PST with its momentum term, as in E2, so setting I doesn't make
+    the reference invalid.
   - Gate, part 2 (short refined runs at D/Δx_min = 40, t = 3, stability only) not run. It covers
     every ratio of study B and can run before the freeze.
+  - **Road to F2 (2026-12-03).** E3 and benchmark stage 2 run from the second frozen commit F2
+    (section 5). In order, by `debug_vortex_street` unless noted:
+    1. Records `dev/debug_vortex_street/` (plan, log, report) and the end entry of the reference
+       run folder; commit the St detector fix.
+    2. E3 code on the current settings: rebase or merge `refinement/experiments` (setting I,
+       θ = 1 / 20, `conserve_momentum` off, `split_velocity_gradient`, factor 7 in `src`); check
+       whether the cell capacity per ratio in `run.jl` is still needed with factor 7; count the
+       light particles in the metrics (item 8).
+    3. `src` needs of E3 for F2, each opt-in or a bug fix, with a test: the `SortingCallback`
+       fix for `PolyesterBackend` (uncommitted on `refinement/debug-vortex-street`; does
+       sorting work with refinement?); the restart code of `refinement/restart` only if a run
+       is longer than about a day (D60).
+    4. `postprocess.jl`: reference loader, net error, reference uncertainty (uniform D20 / D40
+       against D80), study B, criteria, common and successive time windows.
+    5. Gate part 2 (D40, t = 3, ratios 2, 3, 4, 6, 8) and the timing estimates with the threads
+       of the planned runs; check the interface note (grading inside the boundary layer of the
+       cylinder, `NOTE_from_interface_study.md`).
+    6. Coordinator: merge back, decide with `benchmarks` which performance changes go into F2,
+       freeze F2, E1/E2 `--profile=check` on F2, export, then studies A, B and the criteria.
 - **Runs** (decided 2026-11-28). Levels are named by D/Δx_min, the spacing at the cylinder.
   Everything runs after the reference has finished (about 2026-12-02) and after the freeze; part 2
   of the gate only after the reference.
@@ -313,6 +337,14 @@ unless seeds are given.
     generated from the frozen commit. **The export comes before the thesis runs**, because
     they run from the exported files (`REPRODUCIBILITY.md` rule 4), so the code that ran and the
     published code can't differ. To-dos:
+    - **Done for F1 (2026-12-03): `experiments/export_reproduction.sh <commit> <folder>`**:
+      a fresh git repository with one commit (the message names the source commits; also in
+      `EXPORT.toml`), explicit path list (package code, `examples/`, `experiments/common/`, the
+      E1/E2 drivers), the run environment with the PointNeighbors path changed to the copy
+      (`project_hash` updated, nothing else changes), a short README. Runs from the export
+      record its commit, clean. F1 = `6294d22`, exported as `b3a6a13` to
+      `~/refinement/investigations/e12_final/code`. For F2: add the E3 drivers and the
+      benchmark scripts, `PROVENANCE.md` and the small tier 1 results;
     - export script (internal, on this branch), with an explicit list of included paths: the
       TrixiParticles source at the frozen commit (including the refinement code that doesn't go
       upstream), the refinement examples, `experiments/common/`, `run.jl` and `postprocess.jl`
@@ -322,8 +354,8 @@ unless seeds are given.
       logs, reports, `transition/`, `AGENTS.md`, the development history;
     - fresh history: one commit per release (a tag for the thesis version); the commit message
       names the internal commit it was exported from;
-    - PointNeighbors `4842a89` is only on upstream's `ef/tree-parallel`: include a copy (as
-      `~/e3_reference` does) or get the commit tagged upstream;
+    - PointNeighbors `4842a89` is only on upstream's `ef/tree-parallel`: **decided (user,
+      2026-12-03): a copy** in the export;
     - large data (the E3 reference) to Zenodo, linked from the README;
     - check: clone the published repository into an empty folder, run `--profile=check`,
       compare the numbers;

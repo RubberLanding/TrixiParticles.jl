@@ -44,7 +44,12 @@ Runs: E1 `20261201-173852` against `20261202-174345`; E2 `20261202-173609` again
 Result: identical bit for bit (E1 49 rows, E2 301 rows). Open: commit the code change, port to `refinement/benchmark`
 For: benchmarks, debug_vortex_street
 
-## 2026-12-03 18:15 · 57757842 · Commit the factor 7 and the E1/E2 drivers; evaluate the E1 A/B of item 9
+## 2026-12-03 18:15 · 4723605d · Commit the factor 7 and the E1/E2 drivers; evaluate the E1 A/B of item 9
 Did: committed the cell capacity factor 7 (`febfd14`, src + test) and the Poiseuille example (`4c225b6`), each as package code; the E1/E2 drivers, their check results and these records separately. Moved the 20 `grid_t*.csv` of `e1_tgv/results/check` (127 MB) to `~/refinement/archive/refinement-experiments/<run id>/` with `SHA256SUMS` (verified). Port of the factor to `refinement/benchmark` postponed (user). Read the two untracked A/B copies of item 9 against the final-settings check
 Runs: none; read `20261201-173852` (final settings) and the A/B runs `20261201-175736` in `e1_tgv_ab_t05_nocons/` and `e1_tgv_ab_t1_cons/`
 Result: θ = 1 / 20 in E1: velocity box −0.18 pp, pressure box +0.8 pp against 0.5 / 100 (one run each); `PLAN.md` section 5, item 9. Next: the freeze prerequisites (item 10 export, E3's src needs)
+
+## 2026-12-03 18:42 · 4723605d · Freeze F1, export it, verify the export, start the final E2 runs
+Did: user decided two frozen commits (F1 for E1/E2 now, F2 later for E3 and the benchmarks) and a PointNeighbors copy in the export (decision log). Wrote `experiments/export_reproduction.sh`; fixed `common/provenance.jl` for runs whose repositories are one repository (it failed in the export). F1 = `6294d22`, exported as `b3a6a13` to the run folder `~/refinement/investigations/e12_final/code` (`README.md` there). Updated the E3 plan (section 4, "Road to F2")
+Runs: checks from the export, 4 threads: E2 `20261203-182327_box_max0.01_min0.005` (cores 0-3), E1 `20261203-182325_refined_n40_80` (cores 4-7). E2 `--full` started 18:25 in six processes on cores 8-31,64-67,72-95 (PIDs 3447556, 3447571, 3447586, 3447601, 3447616, 3447631; output `e12_final/code/experiments/e2_pipe_flow/results/full/`)
+Result: both checks bit for bit equal to `20261202-174740` (E2) and `20261202-174345` (E1); E2 full: 5 of 13 runs done at 18:38. E1 full waits for the user's confirmation of θ in E1 (section 5, item 9)
