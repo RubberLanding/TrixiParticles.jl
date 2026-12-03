@@ -133,7 +133,8 @@ function start_run(index_directory, name; parameters=Dict(), tier=3, directory=n
     for (key, dir) in roles
         isnothing(dir) && continue
         info = repository_info(dir)
-        same = [k for (k, v) in repositories if v["path"] == info["path"]]
+        # Entries marked `same_as` have no path (all roles share one repository in an export)
+        same = [k for (k, v) in repositories if get(v, "path", nothing) == info["path"]]
         if !isempty(same)
             repositories[key] = Dict{String, Any}("same_as" => first(same))
             continue
