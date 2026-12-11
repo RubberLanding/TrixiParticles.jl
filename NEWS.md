@@ -32,6 +32,9 @@ used in the Julia ecosystem. Notable changes will be documented in this file for
     increased automatically, so the finest particles fit into the cells of the coarsest
     particles (#1389).
   - Refinement works together with an `OpenBoundarySystem` (#1390).
+  - Simulations with refinement can be restarted from their VTK files with `restart_with`
+    in `semidiscretize`. The VTK files of systems with refinement contain the masses,
+    smoothing lengths and target spacings of the particles (#TODO).
 
 ## Version 0.5.4
 
