@@ -10,9 +10,9 @@ struct ParticleRefinement{ELTYPE, RC, SP, SC}
     smoothing_length_factor :: ELTYPE # Smoothing length divided by the particle spacing
     # Converts a particle mass into a particle spacing. Also the `ρ₀` of the EOS term of
     # the EDAC pressure evolution, so it must be the rest density of the fluid.
-    reference_density       :: ELTYPE
-    refinement_criteria     :: RC     # Tuple of refinement criteria
-    splitting_pattern       :: SP     # How a particle is split (e.g., `HexagonalSplitting`)
+    reference_density   :: ELTYPE
+    refinement_criteria :: RC     # Tuple of refinement criteria
+    splitting_pattern   :: SP     # How a particle is split (e.g., `HexagonalSplitting`)
     # Particles heavier than `max_mass_factor * m_ref` are split, where `m_ref` is the mass
     # that corresponds to the target spacing of the particle (see `reference_mass`)
     max_mass_factor    :: ELTYPE
@@ -63,18 +63,19 @@ The fluid system needs a `buffer_size`, since splitting activates buffer particl
                              and [`SolutionRefinementCriterion`](@ref).
 - `splitting_pattern`:       Pattern for splitting a particle, see
                              [`HexagonalSplitting`](@ref) and [`TriangularSplitting`](@ref).
-- `max_mass_factor`:         Particles heavier than `max_mass_factor` times the mass of
-                             their target spacing are split.
+- `max_mass_factor`:         Particles heavier than `max_mass_factor` times the reference mass
+                             of their target spacing are split. Before splitting, particles
+                             lighter than this can merge (see `min_mass_factor`).
 - `min_mass_factor`:         After splitting, particles lighter than `min_mass_factor`
-                             times the mass of their target spacing are merged.
+                             times the reference mass of their target spacing are merged.
 - `shifting_technique`:      Shifting of the particles after splitting and merging, see
                              [`ShiftingHaftu`](@ref). With `nothing`, the particles are
                              not shifted, but their smoothing lengths are still updated.
 
 !!! warning "Experimental Implementation"
     This is an experimental feature and may change in any future releases.
-    It is only implemented in 2D. Corrections and `restart_with` are not supported with
-    particle refinement.
+    It is only implemented in 2D. A 3D simulation, corrections and `restart_with` are
+    rejected with particle refinement.
 """
 function ParticleRefinement(; spacing_ratio, min_spacing, max_spacing,
                             smoothing_length_factor=6 // 5, reference_density,

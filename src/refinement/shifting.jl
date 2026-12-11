@@ -28,14 +28,12 @@ function ShiftingHaftu(; max_iterations=100, tolerance=2e-3, theta=0.5,
     return ShiftingHaftu(max_iterations, promote(tolerance, theta, max_shift_factor)...)
 end
 
-"""
-    shift_particles!(semi, v_ode, u_ode)
-
-Shift the particles of fluid systems with particle refinement after splitting and merging
-with the `shifting_technique` of their `ParticleRefinement` (see [`ShiftingHaftu`](@ref)).
-After shifting, the smoothing lengths are updated with the average mass of the neighbors
-(Eq. 35 in Haftu et al.). This is also done with `shifting_technique=nothing`.
-"""
+# shift_particles!(semi, v_ode, u_ode)
+#
+# Shift the particles of fluid systems with particle refinement after splitting and merging
+# with the `shifting_technique` of their `ParticleRefinement` (see `ShiftingHaftu`).
+# After shifting, the smoothing lengths are updated with the average mass of the neighbors
+# (Eq. 35 in Haftu et al.). This is also done with `shifting_technique=nothing`.
 function shift_particles!(semi, v_ode, u_ode)
     foreach_system(semi) do system
         shift_particles!(system, v_ode, u_ode, semi)

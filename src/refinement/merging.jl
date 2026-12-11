@@ -1,21 +1,19 @@
-"""
-    merge_particles!(semi, v_ode, u_ode; before_splitting=false)
-
-Merge pairs of particles of fluid systems with particle refinement (Alg. 3 in Haftu et al.).
-A particle merges with its nearest neighbor if both particles choose each other, if their
-distance is smaller than `(h_a + h_b) / 2` and if the merged mass is smaller than
-`max_mass_factor` times the smaller reference mass of both particles.
-
-As in the code of Haftu et al., merging is done in two phases:
-- Before splitting (`before_splitting=true`), all particles below `max_mass_factor` times
-  their reference mass can merge. This is done in one round.
-- After splitting, only particles below `min_mass_factor` times their reference mass
-  can merge, so that new particles of a split are only merged back if they are
-  too light for their target spacing. This is done in up to three rounds.
-
-The particle with the smaller index takes the merged properties, the other particle
-is deactivated, so that its slot in the `SystemBuffer` can be reused.
-"""
+# merge_particles!(semi, v_ode, u_ode; before_splitting=false)
+#
+# Merge pairs of particles of fluid systems with particle refinement (Alg. 3 in Haftu et al.).
+# A particle merges with its nearest neighbor if both particles choose each other, if their
+# distance is smaller than `(h_a + h_b) / 2` and if the merged mass is smaller than
+# `max_mass_factor` times the smaller reference mass of both particles.
+#
+# As in the code of Haftu et al., merging is done in two phases:
+# - Before splitting (`before_splitting=true`), all particles below `max_mass_factor` times
+#   their reference mass can merge. This is done in one round.
+# - After splitting, only particles below `min_mass_factor` times their reference mass
+#   can merge, so that new particles of a split are only merged back if they are
+#   too light for their target spacing. This is done in up to three rounds.
+#
+# The particle with the smaller index takes the merged properties, the other particle
+# is deactivated, so that its slot in the `SystemBuffer` can be reused.
 function merge_particles!(semi, v_ode, u_ode; before_splitting=false)
     n_merged = 0
 
