@@ -139,6 +139,14 @@ function EntropicallyDampedSPHSystem(initial_condition; smoothing_kernel, smooth
         throw(ArgumentError("`ShepardKernelCorrection` cannot be used with `ContinuityDensity`"))
     end
 
+    # EDAC never calls `compute_correction_values!` or `compute_gradient_correction_matrix!`,
+    # so the caches of these corrections would stay uninitialized.
+    if correction isa Union{KernelCorrection, GradientCorrection,
+             BlendedGradientCorrection, MixedKernelGradientCorrection}
+        throw(ArgumentError("`$(nameof(typeof(correction)))` is not supported by " *
+                            "`EntropicallyDampedSPHSystem`"))
+    end
+
     pressure_acceleration = choose_pressure_acceleration_formulation(pressure_acceleration,
                                                                      density_calculator,
                                                                      NDIMS, ELTYPE,
