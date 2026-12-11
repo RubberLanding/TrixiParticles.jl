@@ -385,8 +385,19 @@ function update_beta!(system, refinement, v, u, v_ode, u_ode, semi)
             rho_a = current_density(v, system, particle)
             beta_ = -beta[particle] / (rho_a * ndims(system))
 
-            # A particle without neighbors has `beta = 0`. Avoid dividing by zero.
-            beta[particle] = ifelse(iszero(beta_), one(beta_), beta_)
+            # `beta` is dimensionless and about one with full kernel support. It is close
+            # to zero only when all neighbors are near the edge of the support.
+            # As in the code of Haftu et al. (`ComputeBeta.post_loop`), only a value that
+            # is numerically zero (no neighbors) is replaced, and `beta` has no lower bound.
+            #
+            # A small `beta` does not make the momentum and EOS terms blow up:
+            # `1 / beta_a` multiplies `∇W(h_a)` of the same neighbors whose `r ∂W/∂r`
+            # make up `beta_a`, so these terms stay bounded (per unit pressure at most
+            # `d ρ_a / r_min`) and go to zero with `∇W(h_a)` when the last neighbor leaves.
+            # The exception is the damping term with a coarser fluid neighbor:
+            # it divides the averaged gradient by `beta_a`, so the `∇W(h_b)` half
+            # can grow (as in `EDACEquation2`).
+            beta[particle] = ifelse(beta_ > eps(beta_), beta_, one(beta_))
         end
     end
 

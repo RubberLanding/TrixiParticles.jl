@@ -91,6 +91,24 @@
             @test only(semi.systems[1].cache.beta) == 1
         end
 
+        @testset "Neighbor Just Inside the Support" begin
+            # The distance of 0.15 is just inside the compact support `2h` of the first
+            # particle, so `beta` is tiny but not replaced.
+            # The pressure acceleration stays bounded by `d p_a / (rho_a r)`.
+            h_a = 0.0751
+            system = edac_system(pair; average_pressure_reduction=false)
+            dv_ode, semi = rhs(system; smoothing_lengths=(h_a, 0.06))
+            dv = TrixiParticles.wrap_v(dv_ode, semi.systems[1], semi)
+
+            beta_a = pair_beta(h_a, 0.5, 1100.0)
+            @test 0 < beta_a < 1e-3
+            @test semi.systems[1].cache.beta[1] ≈ beta_a
+
+            bound = 2 * 50.0 / (1100.0 * 0.15)
+            @test all(isfinite, dv)
+            @test isapprox(abs(dv[1, 1]), bound, rtol=1e-8)
+        end
+
         @testset "Includes Boundary Particles" begin
             fluid = InitialCondition(; coordinates=[0.15; 0.0;;], mass=[1.0],
                                      density=[1100.0], particle_spacing=0.1)
