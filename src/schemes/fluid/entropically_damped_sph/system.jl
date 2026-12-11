@@ -30,10 +30,13 @@ See [Entropically Damped Artificial Compressibility for SPH](@ref edac) for more
 - `pressure_acceleration`:      Pressure acceleration formulation (default: inter-particle averaged pressure,
                                 or `pressure_acceleration_summation_density` with particle refinement).
                                 When set to `nothing`, the pressure acceleration formulation for the
-                                corresponding [density calculator](@ref density_calculator) is chosen.
+                                corresponding [density calculator](@ref density_calculator) is chosen
+                                (with particle refinement always `pressure_acceleration_summation_density`).
                                 With particle refinement, the formulation must provide a version with
                                 the arguments `m_a, m_b, rho_a, rho_b, p_a, p_b, W_a, W_b`.
-                                It also selects the pressure evolution equation in this case.
+                                It also selects the pressure evolution equation in this case:
+                                `inter_particle_averaged_pressure` uses `EDACEquation` of the code of
+                                Haftu et al., all other formulations use Eq. 6 in Haftu et al.
 - `density_calculator`:         [Density calculator](@ref density_calculator) (default: [`SummationDensity`](@ref))
 - `shifting_technique`:         [Shifting technique](@ref shifting) or [transport velocity
                                 formulation](@ref transport_velocity_formulation) to use
@@ -94,7 +97,7 @@ function EntropicallyDampedSPHSystem(initial_condition; smoothing_kernel, smooth
                                      sound_speed, density_calculator=SummationDensity(),
                                      # Internal and undocumented for now (see `ParticleRefinement`)
                                      particle_refinement=nothing,
-                                     pressure_acceleration=default_pressure_acceleration(particle_refinement),
+                                     pressure_acceleration=edac_default_pressure_acceleration(particle_refinement),
                                      shifting_technique=nothing,
                                      average_pressure_reduction=(!isnothing(shifting_technique)),
                                      alpha=0.5, viscosity=nothing,
@@ -147,7 +150,8 @@ function EntropicallyDampedSPHSystem(initial_condition; smoothing_kernel, smooth
                             "`EntropicallyDampedSPHSystem`"))
     end
 
-    pressure_acceleration = choose_pressure_acceleration_formulation(pressure_acceleration,
+    pressure_acceleration = choose_pressure_acceleration_formulation(edac_refinement_pressure_acceleration(pressure_acceleration,
+                                                                                                           particle_refinement),
                                                                      density_calculator,
                                                                      NDIMS, ELTYPE,
                                                                      correction)
@@ -202,10 +206,22 @@ function EntropicallyDampedSPHSystem(initial_condition; smoothing_kernel, smooth
                       particle_refinement, cache, smoothing_length_)
 end
 
-default_pressure_acceleration(::Nothing) = inter_particle_averaged_pressure
+edac_default_pressure_acceleration(::Nothing) = inter_particle_averaged_pressure
 
 # Eq. 8 in Haftu et al.
-default_pressure_acceleration(refinement) = pressure_acceleration_summation_density
+edac_default_pressure_acceleration(refinement) = pressure_acceleration_summation_density
+
+# With particle refinement, the continuity equation of EDAC is the summation form
+# `m_b v_ab ⋅ ∇W_a` (see `edac_continuity_equation`), which is paired with
+# `pressure_acceleration_summation_density`, independent of the density calculator.
+function edac_refinement_pressure_acceleration(pressure_acceleration, ::Nothing)
+    pressure_acceleration
+end
+
+function edac_refinement_pressure_acceleration(pressure_acceleration, particle_refinement)
+    return isnothing(pressure_acceleration) ? pressure_acceleration_summation_density :
+           pressure_acceleration
+end
 
 create_cache_beta(initial_condition, ::Nothing) = (;)
 
@@ -353,7 +369,7 @@ end
 
 update_beta!(system, ::Nothing, v, u, v_ode, u_ode, semi) = system
 
-# Correction term of the variable smoothing length formulation (Eq. 7, Haftu et al.)
+# Correction term of the variable smoothing length formulation (Eq. 7 in Haftu et al.)
 function update_beta!(system, refinement, v, u, v_ode, u_ode, semi)
     (; smoothing_kernel, cache) = system
     (; beta) = cache
@@ -391,7 +407,7 @@ function update_beta!(system, refinement, v, u, v_ode, u_ode, semi)
 
         @threaded semi for particle in each_integrated_particle(system)
             rho_a = current_density(v, system, particle)
-            beta_ = -beta[particle] / (rho_a * ndims(system))
+            beta_particle = -beta[particle] / (rho_a * ndims(system))
 
             # `beta` is dimensionless and about one with full kernel support. It is close
             # to zero only when all neighbors are near the edge of the support.
@@ -405,7 +421,8 @@ function update_beta!(system, refinement, v, u, v_ode, u_ode, semi)
             # The exception is the damping term with a coarser fluid neighbor:
             # it divides the averaged gradient by `beta_a`, so the `∇W(h_b)` half
             # can grow (as in `EDACEquation2`).
-            beta[particle] = ifelse(beta_ > eps(beta_), beta_, one(beta_))
+            beta[particle] = ifelse(beta_particle > eps(beta_particle), beta_particle,
+                                    one(beta_particle))
         end
     end
 

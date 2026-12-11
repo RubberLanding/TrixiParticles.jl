@@ -10,7 +10,9 @@ struct ParticleRefinement{ELTYPE}
     min_spacing             :: ELTYPE # Smallest target spacing
     max_spacing             :: ELTYPE # Largest target spacing
     smoothing_length_factor :: ELTYPE # Smoothing length divided by the particle spacing
-    reference_density       :: ELTYPE # Converts a particle mass into a particle spacing
+    # Converts a particle mass into a particle spacing. Also the `ρ₀` of the EOS term of
+    # the EDAC pressure evolution, so it must be the rest density of the fluid.
+    reference_density::ELTYPE
 end
 
 function ParticleRefinement(; spacing_ratio, min_spacing, max_spacing,

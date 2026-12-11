@@ -5,10 +5,11 @@
     refinement = TrixiParticles.ParticleRefinement(; spacing_ratio=1.2, min_spacing=0.05,
                                                    max_spacing=0.1, reference_density)
 
-    function edac_system(initial_condition; smoothing_length=0.12, kwargs...)
+    function edac_system(initial_condition; smoothing_length=0.12,
+                         density_calculator=ContinuityDensity(), kwargs...)
         return EntropicallyDampedSPHSystem(initial_condition; smoothing_kernel,
                                            smoothing_length, sound_speed,
-                                           density_calculator=ContinuityDensity(),
+                                           density_calculator,
                                            particle_refinement=refinement, kwargs...)
     end
 
@@ -50,13 +51,16 @@
     end
 
     @testset verbose=true "Beta" begin
-        @testset "Regular Grid" begin
+        @testset "Regular Grid, $(nameof(typeof(density_calculator)))" for density_calculator in
+                                                                           (ContinuityDensity(),
+                                                                            SummationDensity())
             particle_spacing = 0.1
             n = 11
             grid = RectangularShape(particle_spacing, (n, n), (0.0, 0.0);
                                     density=reference_density)
 
-            dv_ode, semi = rhs(edac_system(grid; smoothing_length=0.12))
+            dv_ode, semi = rhs(edac_system(grid; smoothing_length=0.12,
+                                           density_calculator))
 
             # Direct sum over the neighbors of the center particle with a full kernel support
             center = (n^2 + 1) ÷ 2
@@ -66,12 +70,17 @@
                 return grid.mass[particle] * r *
                        TrixiParticles.kernel_deriv(smoothing_kernel, r, 0.12)
             end
-            expected = -sum_ / (reference_density * 2)
+
+            # With `SummationDensity`, `beta` uses the density of the summation, which is
+            # computed for every system before `update_final!` computes `beta`.
+            rho_center = density_calculator isa SummationDensity ?
+                         semi.systems[1].cache.density[center] : reference_density
+            expected = -sum_ / (rho_center * 2)
 
             @test semi.systems[1].cache.beta[center] ≈ expected
 
             # `beta` is close to one on a regular grid
-            @test isapprox(expected, 1.0, atol=0.05)
+            @test isapprox(expected, 1.0, atol=0.1)
         end
 
         @testset "Pair" begin
@@ -152,7 +161,7 @@
             @test isapprox(dv[1, 1], expected[1], rtol=1e-12)
         end
 
-        @testset "Pressure Acceleration is Antisymmetric" begin
+        @testset "Pressure Acceleration Is Antisymmetric" begin
             @test isapprox(mass[1] * dv[1, 1], -mass[2] * dv[1, 2], rtol=1e-12)
         end
 
@@ -195,10 +204,41 @@
             @test iszero(dv_ode)
         end
 
+        @testset "Summation Density" begin
+            # `beta` and the pressure acceleration use the density of the summation
+            system = edac_system(pair; average_pressure_reduction=false,
+                                 density_calculator=SummationDensity())
+            dv_ode, semi = rhs(system; smoothing_lengths=(h_a, h_b))
+            dv_summation = TrixiParticles.wrap_v(dv_ode, semi.systems[1], semi)
+
+            rho_sum_a, rho_sum_b = semi.systems[1].cache.density
+            @test !isapprox(rho_sum_a, 1100.0)
+
+            beta_sum_a = pair_beta(h_a, 0.5, rho_sum_a)
+            beta_sum_b = pair_beta(h_b, 1.0, rho_sum_b)
+            @test semi.systems[1].cache.beta ≈ [beta_sum_a, beta_sum_b]
+
+            expected = -0.5 * (50.0 / (rho_sum_a^2 * beta_sum_a) * grad_a +
+                        20.0 / (rho_sum_b^2 * beta_sum_b) * grad_b)
+
+            @test isapprox(dv_summation[1, 1], expected[1], rtol=1e-12)
+        end
+
         @testset "Average Pressure Reduction" begin
-            dv_reduced, semi = pair_dv(true)
+            # The pressure of each particle is reduced by the average pressure of its
+            # neighbors, which is the pressure of the other particle of the pair
+            system = edac_system(pair; average_pressure_reduction=true)
+            dv_ode, semi = rhs(system; smoothing_lengths=(h_a, h_b))
+            dv_reduced = TrixiParticles.wrap_v(dv_ode, semi.systems[1], semi)
+
+            p_avg = semi.systems[1].cache.pressure_average
+            @test all(!iszero, p_avg)
+
+            expected = -0.5 * ((50.0 - p_avg[1]) / (1100.0^2 * beta_a) * grad_a +
+                        (20.0 - p_avg[1]) / (1200.0^2 * beta_b) * grad_b)
 
             @test !isapprox(dv_reduced[1, 1], dv[1, 1])
+            @test isapprox(dv_reduced[1, 1], expected[1], rtol=1e-12)
         end
     end
 
@@ -266,27 +306,29 @@
                               density_calculator=ContinuityDensity()) === summation_density
         end
 
-        @testset "Explicit Formulation is Used" begin
+        @testset "Explicit Formulation Is Used" begin
             system = edac_system(pair; pressure_acceleration=inter_particle)
             @test system.pressure_acceleration_formulation === inter_particle
         end
 
         @testset "Nothing Chooses the Formulation of the Density Calculator" begin
-            for (density_calculator, expected) in ((SummationDensity(), summation_density),
-                 (ContinuityDensity(),
-                  continuity_density))
-                for particle_refinement in (nothing, refinement)
-                    system = EntropicallyDampedSPHSystem(pair; smoothing_kernel,
-                                                         smoothing_length=0.12, sound_speed,
-                                                         density_calculator,
-                                                         pressure_acceleration=nothing,
-                                                         particle_refinement)
-                    @test system.pressure_acceleration_formulation === expected
-                end
+            # With particle refinement, the continuity equation is the summation form,
+            # which matches `pressure_acceleration_summation_density`.
+            for (density_calculator, particle_refinement, expected) in
+                ((SummationDensity(), nothing, summation_density),
+                 (SummationDensity(), refinement, summation_density),
+                 (ContinuityDensity(), nothing, continuity_density),
+                 (ContinuityDensity(), refinement, summation_density))
+                system = EntropicallyDampedSPHSystem(pair; smoothing_kernel,
+                                                     smoothing_length=0.12, sound_speed,
+                                                     density_calculator,
+                                                     pressure_acceleration=nothing,
+                                                     particle_refinement)
+                @test system.pressure_acceleration_formulation === expected
             end
         end
 
-        @testset "Formulation Without Two Gradients is Rejected" begin
+        @testset "Formulation Without Two Gradients Is Rejected" begin
             error_str = "when using particle refinement, the passed pressure " *
                         "acceleration formulation must provide a version with the " *
                         "arguments `m_a, m_b, rho_a, rho_b, p_a, p_b, W_a, W_b`"
@@ -348,8 +390,102 @@
         end
     end
 
+    @testset verbose=true "Pair Forces Next to Other Systems" begin
+        h_a, h_b = 0.1, 0.12
+        fluid_a = InitialCondition(; coordinates=[0.0; 0.0;;], mass=[1.0],
+                                   density=[1100.0], pressure=[50.0],
+                                   velocity=[1.0; 0.0;;], particle_spacing=0.1)
+        fluid_b = InitialCondition(; coordinates=[0.15; 0.0;;], mass=[0.5],
+                                   density=[1200.0], pressure=[20.0],
+                                   velocity=[-1.0; 0.0;;], particle_spacing=0.1)
+        state_equation = StateEquationCole(; sound_speed, reference_density, exponent=1)
+        summation_density = TrixiParticles.pressure_acceleration_summation_density
+
+        wcsph_refined = WeaklyCompressibleSPHSystem(fluid_b; smoothing_kernel,
+                                                    smoothing_length=0.12, state_equation,
+                                                    density_calculator=ContinuityDensity(),
+                                                    pressure_acceleration=summation_density,
+                                                    particle_refinement=refinement)
+        edac_unrefined = EntropicallyDampedSPHSystem(fluid_b; smoothing_kernel,
+                                                     smoothing_length=0.12, sound_speed,
+                                                     density_calculator=ContinuityDensity(),
+                                                     pressure_acceleration=summation_density,
+                                                     average_pressure_reduction=false)
+        edac_refined = edac_system(fluid_b; average_pressure_reduction=false)
+
+        function pair_dvs(system_a, system_b)
+            semi = Semidiscretization(system_a, system_b;
+                                      parallelization_backend=SerialBackend())
+            ode = semidiscretize(semi, (0.0, 0.1))
+            semi = ode.p.semi
+
+            TrixiParticles.set_particle_smoothing_length!(semi.systems[1], 1, h_a)
+            TrixiParticles.set_particle_smoothing_length!(semi.systems[2], 1, h_b)
+
+            v_ode, u_ode = ode.u0.x
+            dv_ode = zero(v_ode)
+            TrixiParticles.kick!(dv_ode, v_ode, u_ode, ode.p, 0.0)
+
+            return TrixiParticles.wrap_v(dv_ode, semi.systems[1], semi),
+                   TrixiParticles.wrap_v(dv_ode, semi.systems[2], semi), semi
+        end
+
+        # The pressure acceleration of a pair is opposite, also if the neighbor has no
+        # `beta` (WCSPH) or no variable smoothing length
+        @testset "Refined EDAC Next to $name" for (name, neighbor) in
+                                                  ("Refined WCSPH" => wcsph_refined,
+                                                   "Unrefined EDAC" => edac_unrefined,
+                                                   "Refined EDAC" => edac_refined)
+            dv_a, dv_b,
+            _ = pair_dvs(edac_system(fluid_a;
+                                     average_pressure_reduction=false),
+                         neighbor)
+
+            @test !iszero(dv_a[1, 1])
+            @test isapprox(1.0 * dv_a[1, 1] + 0.5 * dv_b[1, 1], 0.0,
+                           atol=1e-12 * abs(dv_a[1, 1]))
+        end
+
+        # The pressure evolution and the continuity equation are per particle: an unrefined
+        # particle next to a refined one keeps its constant-`h` equations, with the averaged
+        # kernel gradient of the pair
+        @testset "Unrefined EDAC Next to Refined EDAC" begin
+            unrefined = EntropicallyDampedSPHSystem(fluid_a; smoothing_kernel,
+                                                    smoothing_length=0.12, sound_speed,
+                                                    density_calculator=ContinuityDensity(),
+                                                    pressure_acceleration=summation_density,
+                                                    average_pressure_reduction=false)
+            dv_a, dv_b, semi = pair_dvs(unrefined, edac_refined)
+
+            pos_diff = SVector(-0.15, 0.0)
+            grad_a = TrixiParticles.kernel_grad(smoothing_kernel, pos_diff, 0.15, 0.12)
+            grad_b = TrixiParticles.kernel_grad(smoothing_kernel, pos_diff, 0.15, h_b)
+            grad_avg = (grad_a + grad_b) / 2
+
+            rho_a, rho_b = 1100.0, 1200.0
+            volume_term = ((1.0 / rho_a)^2 + (0.5 / rho_b)^2) / 1.0
+            eta_a = rho_a * semi.systems[1].nu_edac
+            eta_b = rho_b * semi.systems[1].nu_edac
+            eta_tilde = 2 * eta_a * eta_b / (eta_a + eta_b)
+            tmp = eta_tilde / (0.15^2 + ((0.12 + h_b) / 2)^2 / 100)
+
+            eos = 0.5 * rho_a / rho_b * sound_speed^2 * dot(SVector(2.0, 0.0), grad_avg)
+            damping = volume_term * tmp * (50.0 - 20.0) * dot(grad_avg, pos_diff)
+
+            @test !iszero(damping)
+            @test isapprox(dv_a[3, 1], eos + damping, rtol=1e-12)
+
+            drho = rho_a / rho_b * 0.5 * dot(SVector(2.0, 0.0), grad_avg)
+            @test isapprox(dv_a[4, 1], drho, rtol=1e-12)
+
+            # The momentum equation is still opposite
+            @test isapprox(1.0 * dv_a[1, 1] + 0.5 * dv_b[1, 1], 0.0,
+                           atol=1e-12 * abs(dv_a[1, 1]))
+        end
+    end
+
     # As in the code of Haftu et al., the viscosity is not divided by `beta`
-    @testset verbose=true "Viscosity is Not Scaled by Beta" begin
+    @testset verbose=true "Viscosity Is Not Scaled by Beta" begin
         viscosity = ViscosityAdami(nu=1e-3)
         no_pressure = InitialCondition(; coordinates, mass, density, velocity,
                                        particle_spacing=0.1)

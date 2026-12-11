@@ -96,7 +96,8 @@ end
 # Same as above, but not assuming symmetry of the kernel gradient. To be used with
 # corrections that do not produce a symmetric kernel gradient and with variable
 # smoothing lengths, where each part of the averaged pressure is multiplied by the kernel
-# gradient of its own particle (`MomentumEquationPressureGradient` in Haftu et al.).
+# gradient of its own particle (`MomentumEquationPressureGradient` in the code of
+# Haftu et al.).
 @inline function inter_particle_averaged_pressure(m_a, m_b, rho_a, rho_b, p_a, p_b,
                                                   W_a, W_b)
     volume_a = m_a / rho_a

@@ -52,9 +52,8 @@
         @test refinement_.smoothing_length_factor == 1.2f0
     end
 
-    @testset "$(nameof(typeof(create_system()))) Without Refinement" for create_system in
-                                                                         (wcsph,
-                                                                          edac)
+    @testset "$name Without Refinement" for (name, create_system) in ("WCSPH" => wcsph,
+                                             "EDAC" => edac)
         system = create_system()
 
         @test isnothing(TrixiParticles.get_refinement(system))
@@ -69,9 +68,8 @@
         @test TrixiParticles.smoothing_length(system, 2) == 0.12
     end
 
-    @testset "$(nameof(typeof(create_system()))) With Refinement" for create_system in
-                                                                      (wcsph,
-                                                                       edac)
+    @testset "$name With Refinement" for (name, create_system) in ("WCSPH" => wcsph,
+                                          "EDAC" => edac)
         system = create_system(; particle_refinement=refinement)
 
         @test TrixiParticles.get_refinement(system) == refinement
@@ -120,6 +118,31 @@
         @test TrixiParticles.initial_smoothing_length(system) isa Float32
         @test TrixiParticles.particle_spacing(system, 1) isa Float32
         @test TrixiParticles.particle_spacing(system, 1) ≈ 0.1f0
+    end
+
+    # `update_beta!`, `edac_damping_coefficients` and `pressure_evolution!` with variable
+    # smoothing lengths must stay in `Float32`
+    @testset "`Float32` EDAC With a `Float64` Refinement" begin
+        initial_condition_32 = InitialCondition(; coordinates=Float32.(coordinates),
+                                                mass=Float32.(mass),
+                                                density=Float32.(density),
+                                                pressure=Float32[10, 20, 30],
+                                                velocity=Float32[1 0 -1; 0 0 0],
+                                                particle_spacing=0.1f0)
+        system = EntropicallyDampedSPHSystem(initial_condition_32;
+                                             smoothing_kernel, smoothing_length=0.12f0,
+                                             sound_speed=10.0f0,
+                                             particle_refinement=refinement)
+        semi = Semidiscretization(system; parallelization_backend=SerialBackend())
+        ode = semidiscretize(semi, (0.0f0, 0.1f0))
+        v_ode, u_ode = ode.u0.x
+        dv_ode = zero(v_ode)
+        TrixiParticles.kick!(dv_ode, v_ode, u_ode, ode.p, 0.0f0)
+
+        @test eltype(dv_ode) == Float32
+        @test eltype(ode.p.semi.systems[1].cache.beta) == Float32
+        @test all(isfinite, dv_ode)
+        @test any(!iszero, dv_ode)
     end
 
     @testset "Buffer Particles Have a Smoothing Length" begin

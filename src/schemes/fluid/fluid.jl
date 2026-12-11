@@ -111,6 +111,46 @@ end
     return (grad_kernel_a + grad_kernel_b) / 2
 end
 
+# `symmetric_kernel_grad`, but also returns the kernel gradients of both particles if they
+# are computed anyway (`nothing` without variable smoothing lengths). Callers pass them on
+# (see `kernel_grads_of_pair`), so that each kernel gradient is only computed once per pair.
+@inline function symmetric_kernel_grad_and_pair_grads(particle_system, neighbor_system,
+                                                      pos_diff, distance, particle,
+                                                      neighbor)
+    return symmetric_kernel_grad_and_pair_grads(Val(has_variable_smoothing_length(particle_system,
+                                                                                  neighbor_system)),
+                                                particle_system, neighbor_system,
+                                                pos_diff, distance, particle, neighbor)
+end
+
+@inline function symmetric_kernel_grad_and_pair_grads(::Val{false}, particle_system,
+                                                      neighbor_system, pos_diff, distance,
+                                                      particle, neighbor)
+    return symmetric_kernel_grad(Val(false), particle_system, neighbor_system,
+                                 pos_diff, distance, particle, neighbor), nothing
+end
+
+@inline function symmetric_kernel_grad_and_pair_grads(::Val{true}, particle_system,
+                                                      neighbor_system, pos_diff, distance,
+                                                      particle, neighbor)
+    kernel_grads = pair_kernel_grads(particle_system, neighbor_system,
+                                     pos_diff, distance, particle, neighbor)
+
+    return (kernel_grads[1] + kernel_grads[2]) / 2, kernel_grads
+end
+
+# Use the kernel gradients of the pair if the caller has computed them already (a tuple
+# passed as `grad_kernel_neighbor`), and compute them otherwise.
+@inline kernel_grads_of_pair(kernel_grads::Tuple, particle_system, neighbor_system,
+                             pos_diff, distance, particle, neighbor) = kernel_grads
+
+@inline function kernel_grads_of_pair(grad_kernel_neighbor, particle_system,
+                                      neighbor_system, pos_diff, distance, particle,
+                                      neighbor)
+    return pair_kernel_grads(particle_system, neighbor_system,
+                             pos_diff, distance, particle, neighbor)
+end
+
 # The kernel gradients with the smoothing lengths of both particles of a pair.
 # The neighborhood search can return pairs outside of the compact support of either
 # particle, so we need the safe version, which is zero there.
@@ -124,8 +164,11 @@ end
 end
 
 # Pressure acceleration of `particle` due to `neighbor`. With variable smoothing lengths,
-# each pressure is multiplied by the kernel gradient of its own particle,
-# `p_a ∇W(h_a) + p_b ∇W(h_b)` (Eq. 8 in Haftu et al.), instead of using `grad_kernel`.
+# each pressure is divided by the `beta` of its own particle and multiplied by the kernel
+# gradient of its own particle, `p_a / β_a ∇W(h_a) + p_b / β_b ∇W(h_b)` (Eq. 8 in Haftu et
+# al.), instead of using `grad_kernel`. `β` is one for systems without `beta`
+# (see `get_beta`), so this also holds for a WCSPH particle next to a refined EDAC
+# neighbor, which keeps the pair force opposite.
 @propagate_inbounds function pressure_acceleration_variable_h(particle_system,
                                                               neighbor_system,
                                                               particle, neighbor,
@@ -157,7 +200,8 @@ end
 end
 
 # Corrections are rejected with variable smoothing lengths (see `check_configuration`),
-# so `correction` and `grad_kernel_neighbor` are not needed here. The asymmetric version
+# so `correction` is not needed here, and `grad_kernel_neighbor` is only used to pass on the
+# kernel gradients of both particles (see `kernel_grads_of_pair`). The asymmetric version
 # of the formulation expects `W_b` to be evaluated at `-pos_diff`.
 @propagate_inbounds function pressure_acceleration_variable_h(::Val{true},
                                                               particle_system,
@@ -169,11 +213,16 @@ end
                                                               correction,
                                                               grad_kernel_neighbor)
     grad_kernel_a,
-    grad_kernel_b = pair_kernel_grads(particle_system, neighbor_system,
-                                      pos_diff, distance, particle, neighbor)
+    grad_kernel_b = kernel_grads_of_pair(grad_kernel_neighbor, particle_system,
+                                         neighbor_system, pos_diff, distance,
+                                         particle, neighbor)
+
+    beta_a = get_beta(particle_system, particle)
+    beta_b = get_beta(neighbor_system, neighbor)
 
     return pressure_acceleration_formulation(particle_system)(m_a, m_b, rho_a, rho_b,
-                                                              p_a, p_b, grad_kernel_a,
+                                                              p_a / beta_a, p_b / beta_b,
+                                                              grad_kernel_a,
                                                               -grad_kernel_b)
 end
 
