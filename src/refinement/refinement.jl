@@ -10,6 +10,7 @@ struct ParticleRefinement{ELTYPE, RC, SP, SC}
     min_mass_factor         :: ELTYPE # Merge limit after splitting, see `merge_particles!`
     shifting_technique      :: SC     # Shifting after splitting and merging, see `shift_particles!`
     n_startup_rounds        :: Int    # Number of refinement rounds in `refinement_startup!`
+    split_velocity_gradient :: Bool   # New particles get `v + (∇v) δ` instead of `v`
 end
 
 """
@@ -18,7 +19,8 @@ end
                        refinement_criteria=SpatialRefinementCriterion(),
                        splitting_pattern=HexagonalSplitting(),
                        max_mass_factor=1.05, min_mass_factor=0.5,
-                       shifting_technique=ShiftingHaftu(), n_startup_rounds)
+                       shifting_technique=ShiftingHaftu(), n_startup_rounds,
+                       split_velocity_gradient=false)
 
 Adaptive particle refinement for fluid systems following
 [Haftu et al. (2022)](@cite Haftu2022), to be passed as `particle_refinement` to an
@@ -39,7 +41,7 @@ The fluid system needs a `buffer_size`, since splitting activates buffer particl
 With a [`FullGridCellList`](@ref), the cells of the neighborhood searches that store the
 particles of a fluid with refinement hold many more particles than without refinement,
 since the cell size is determined by the coarsest particles. Therefore, the
-`max_points_per_cell` of these cell lists is increased automatically to four times the
+`max_points_per_cell` of these cell lists is increased automatically to seven times the
 number of particles in a cell with a uniform distribution at `min_spacing`.
 A larger `max_points_per_cell` passed to the cell list is kept.
 
@@ -67,6 +69,14 @@ A larger `max_points_per_cell` passed to the cell list is kept.
 - `n_startup_rounds`:        Number of refinement rounds before the time integration
                              starts. The default is three times the number of spacing
                              levels between `min_spacing` and `max_spacing`, and at least 3.
+- `split_velocity_gradient`: With `false`, the new particles of a split copy the velocity
+                             of the particle that is split, as in Haftu et al.
+                             With `true`, a new particle at the offset `δ` from the
+                             particle gets the velocity `v + (∇v) δ` with a first-order
+                             consistent SPH gradient of the velocity of the fluid and
+                             open boundary neighbors, which is exact for a linear
+                             velocity field. With a symmetric splitting pattern like
+                             [`HexagonalSplitting`](@ref), this conserves momentum.
 
 !!! warning "Experimental Implementation"
     This is an experimental feature and may change in any future releases.
@@ -81,7 +91,8 @@ function ParticleRefinement(; spacing_ratio, min_spacing, max_spacing, reference
                             shifting_technique=ShiftingHaftu(),
                             n_startup_rounds=default_n_startup_rounds(spacing_ratio,
                                                                       min_spacing,
-                                                                      max_spacing))
+                                                                      max_spacing),
+                            split_velocity_gradient=false)
     if !(refinement_criteria isa Tuple)
         refinement_criteria = (refinement_criteria,)
     end
@@ -89,7 +100,8 @@ function ParticleRefinement(; spacing_ratio, min_spacing, max_spacing, reference
     return ParticleRefinement(spacing_ratio, min_spacing, max_spacing,
                               smoothing_length_factor, reference_density,
                               refinement_criteria, splitting_pattern, max_mass_factor,
-                              min_mass_factor, shifting_technique, n_startup_rounds)
+                              min_mass_factor, shifting_technique, n_startup_rounds,
+                              split_velocity_gradient)
 end
 
 # The spacing changes by at most `spacing_ratio` per call of Alg. 1, so it takes
@@ -130,10 +142,12 @@ end
 # is the compact support of the largest smoothing length (see `search_smoothing_length`),
 # but the cells can be filled with particles of the minimum spacing.
 # Right after splitting, the new particles are even denser than a uniform distribution at
-# the minimum spacing, until they are merged and shifted. In the 2D refinement examples,
-# the fullest cell after splitting holds up to 3.1 times the particles of a uniform
-# distribution, so a safety factor of 4 is used.
-const REFINEMENT_POINTS_PER_CELL_FACTOR = 4
+# the minimum spacing, until they are merged and shifted. Before splitting, a cell holds
+# at most about as many particles as a uniform distribution at the minimum spacing. If one
+# refinement call splits all of them, each into the 7 particles of a 2D hexagonal split,
+# the cell holds up to 7 times as many. Such bursts happen: in a vortex street, one call
+# split 22 of the 27 particles of a cell into 155 particles, more than a factor of 4 allows.
+const REFINEMENT_POINTS_PER_CELL_FACTOR = 7
 
 # Increase the cell capacity of `neighborhood_search` if it stores the particles
 # of `neighbor` and `neighbor` is a fluid with refinement.
@@ -292,6 +306,11 @@ function refinement_startup!(semi, v_ode, u_ode)
 
     return semi
 end
+
+# Block size of the load balancing of the threaded neighbor loops of a system with
+# refinement (see `update_thread_order!`). Without refinement, the loops are not balanced.
+thread_block_refinement(::Nothing) = 0
+thread_block_refinement(refinement) = 64
 
 create_cache_refinement(initial_condition, ::Nothing) = (;)
 

@@ -108,7 +108,8 @@ function WeaklyCompressibleSPHSystem(initial_condition; smoothing_kernel,
                                      reference_particle_spacing=0, color_value=1,
                                      particle_refinement=nothing)
     buffer = isnothing(buffer_size) ? nothing :
-             SystemBuffer(nparticles(initial_condition), buffer_size)
+             SystemBuffer(nparticles(initial_condition), buffer_size;
+                          thread_block=thread_block_refinement(particle_refinement))
 
     initial_condition,
     density_diffusion = allocate_buffer(initial_condition,
