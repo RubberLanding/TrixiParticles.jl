@@ -91,6 +91,13 @@ update_thread_order!(buffer::SystemBuffer) = update_thread_order!(buffer,
 
 update_thread_order!(buffer, ::Nothing) = buffer
 
+# There are no threads to balance on GPUs, so keep the order of `eachparticle`
+function update_thread_order!(buffer, thread_order::AbstractGPUArray)
+    thread_order .= buffer.eachparticle
+
+    return buffer
+end
+
 function update_thread_order!(buffer, thread_order)
     (; eachparticle) = buffer
     block = buffer.thread_block[]

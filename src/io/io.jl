@@ -25,7 +25,9 @@ end
 function create_meta_data_dict(callback, integrator)
     git_hash = callback.git_hash
     prefix = hasproperty(callback, :prefix) ? callback.prefix : ""
-    semi = integrator.p.semi
+    # Reading the metadata requires scalar indexing (e.g., the particle spacing follows from
+    # the particle mass when using refinement), so move GPU systems to the CPU first.
+    _, _, semi = transfer2cpu(integrator.u.x..., integrator.p.semi)
     names = system_names(semi.systems)
 
     meta_data = Dict{String, Any}()

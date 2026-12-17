@@ -54,6 +54,6 @@ Default `gap_ratio = 4.0` corresponds to **case (c)**.
 
 ## GPU Memory Note
 
-`TreeCellList` with `DynamicVectorOfVectors{Int32}` pre-allocates `n_fluid_total * tree_max_points_per_cell * 4` bytes for the fluid tree's cell lists (where `n_fluid_total` includes `n_buffer_refinement_particles`). With the defaults (`n_buffer_refinement_particles = 100_000`, `tree_max_points_per_cell = 8000`), this is ~3.8 GB VRAM, which fits on 8+ GB GPUs while preventing `list is full` overflows in unsplit transition-zone leaves during `refinement_startup!`. If your GPU has less VRAM or if wake refinement grows `n_fluid_total` significantly, override `tree_max_points_per_cell` or `n_buffer_refinement_particles` via `trixi_include`.
+`TreeCellList` with `DynamicVectorOfVectors{Int32}` pre-allocates `n_fluid_total * tree_max_points_per_cell * 4` bytes for the fluid tree's cell lists (where `n_fluid_total` includes `n_buffer_refinement_particles`). With the defaults (`n_buffer_refinement_particles = 100_000`, `tree_max_points_per_cell = 12_000`), this is ~5.7 GB VRAM for this list alone (more if the buffer grows) while preventing `list is full` overflows in unsplit transition-zone leaves during `refinement_startup!`. If your GPU has less VRAM or if wake refinement grows `n_fluid_total` significantly, override `tree_max_points_per_cell` or `n_buffer_refinement_particles` via `trixi_include`.
 
 

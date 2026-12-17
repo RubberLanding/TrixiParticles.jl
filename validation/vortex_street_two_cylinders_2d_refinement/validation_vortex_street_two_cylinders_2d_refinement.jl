@@ -9,8 +9,8 @@
 #   - (c) S = 4.0D: two anti-phase synchronized vortex streets (default)
 #
 # Uses the thesis numerical setup (EDAC, SummationDensity, ViscosityMorris with ε = 1e-6,
-# Setting I shifting, HexagonalSplitting, split_velocity_gradient=true, spatial + vorticity
-# refinement criteria) with `TreeNeighborhoodSearch` (`TreeCellList`, no `GridNeighborhoodSearch`),
+# Setting I shifting, HexagonalSplitting, spatial refinement criterion) with
+# `TreeNeighborhoodSearch` (`TreeCellList`, no `GridNeighborhoodSearch`),
 # and is GPU-compatible (`CUDABackend()`).
 #
 # Run on GPU:
@@ -45,6 +45,10 @@ cylinder_x = 25 * cylinder_diameter
 min_spacing = 0.01 * cylinder_diameter   # D / Δx_min = 100
 max_spacing = 0.5 * cylinder_diameter    # D / Δx_max = 2
 
+spacing_ratio = 1.12
+use_vorticity_criterion = false     # Spatial-only refinement, matching Fig. 6
+split_velocity_gradient = false
+
 boundary_layers = 10
 open_boundary_layers = 10
 cylinder_layers = 10                # Hollow cylinder rings when thinner than D/2
@@ -57,7 +61,7 @@ update_strategy = ParallelUpdate()
 
 # TreeNHS configuration (no GridNeighborhoodSearch)
 tree_max_level = nothing            # Defaults to ceil(Int, log2(max_spacing / min_spacing))
-tree_max_points_per_cell = 8000
+tree_max_points_per_cell = 12_000
 n_buffer_refinement_particles = 100_000
 
 saving_dt = 10.0
@@ -164,17 +168,18 @@ viscosity = ViscosityMorris(nu=kinematic_viscosity, epsilon=1e-6)
 spatial_criterion = SpatialRefinementCriterion()
 vorticity_criterion = VorticityRefinementCriterion(; relative_threshold=0.2,
                                                    flow_direction)
-refinement_criteria = (spatial_criterion, vorticity_criterion)
+refinement_criteria = use_vorticity_criterion ?
+                      (spatial_criterion, vorticity_criterion) : (spatial_criterion,)
 
 refinement_shifting = ShiftingHaftu(; theta=1.0, max_iterations=20, pst_equilibrium=false)
-refinement = ParticleRefinement(; spacing_ratio=1.2,
+refinement = ParticleRefinement(; spacing_ratio,
                                 min_spacing, max_spacing,
                                 smoothing_length_factor=smoothing_length_ratio,
                                 reference_density=fluid_density,
                                 refinement_criteria,
                                 splitting_pattern=HexagonalSplitting(),
                                 shifting_technique=refinement_shifting,
-                                split_velocity_gradient=true)
+                                split_velocity_gradient)
 
 # Setting I shifting
 fluid_shifting_technique = ParticleShiftingTechnique(; momentum_equation_term=nothing,
@@ -362,6 +367,15 @@ function total_mass(system::TP.AbstractFluidSystem,
                TP.each_active_particle(system))
 end
 
+# Fastest fluid particle, to check the assumption `v_max` behind `sound_speed`
+max_velocity(system, dv_ode, du_ode, v_ode, u_ode, semi, t) = nothing
+function max_velocity(system::TP.AbstractFluidSystem,
+                      dv_ode, du_ode, v_ode, u_ode, semi, t)
+    v = TP.wrap_v(v_ode, system, semi)
+    return maximum(particle -> TP.norm(TP.current_velocity(v, system, particle)),
+                   TP.each_active_particle(system))
+end
+
 average_density(system, dv_ode, du_ode, v_ode, u_ode, semi, t) = nothing
 function average_density(system::TP.AbstractFluidSystem,
                          dv_ode, du_ode, v_ode, u_ode, semi, t)
@@ -462,7 +476,8 @@ pp_callback = PostprocessCallback(; dt=postprocess_dt, output_directory,
                                   lower_cl_pressure=lower_forces.cl_pressure,
                                   lower_cd_viscous=lower_forces.cd_viscous,
                                   lower_cl_viscous=lower_forces.cl_viscous,
-                                  n_particles, total_mass, average_density, wall_time,
+                                  n_particles, total_mass, average_density, max_velocity,
+                                  wall_time,
                                   snapshot)
 
 callbacks = CallbackSet(info_callback, saving_callback, UpdateCallback(),

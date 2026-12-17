@@ -19,6 +19,40 @@
         @test refinement.n_startup_rounds == 2
     end
 
+    @testset verbose=true "Staged Startup" begin
+        function spacing_limits(min_spacing, max_spacing; kwargs...)
+            refinement = TrixiParticles.ParticleRefinement(; spacing_ratio=1.12,
+                                                           min_spacing, max_spacing,
+                                                           reference_density=1000.0,
+                                                           kwargs...)
+            n_rounds = refinement.n_startup_rounds
+            return [TrixiParticles.startup_spacing_limit(refinement, i, n_rounds)
+                    for i in 1:n_rounds]
+        end
+
+        # The limit is reduced by 1.5 per round until it reaches `min_spacing`
+        limits = spacing_limits(0.01, 0.5)
+        @test length(limits) == 105
+        @test limits[1:9] ≈ 0.5 ./ 1.5 .^ (1:9)
+        @test all(iszero, limits[10:end])
+
+        # With few rounds, the limit is still gone after a third of the rounds
+        limits = spacing_limits(0.01, 0.5, n_startup_rounds=12)
+        @test all(>(0.01), limits[1:3])
+        @test all(iszero, limits[4:end])
+        @test all(iszero, spacing_limits(0.01, 0.5, n_startup_rounds=2))
+
+        # No stages without a spacing band
+        @test all(iszero, spacing_limits(0.1, 0.1))
+
+        # The element type is kept, which is required on some GPUs
+        refinement = TrixiParticles.ParticleRefinement(; spacing_ratio=1.12,
+                                                       min_spacing=0.01, max_spacing=0.5,
+                                                       reference_density=1000.0)
+        refinement = TrixiParticles.convert_refinement_eltype(refinement, Float32)
+        @test TrixiParticles.startup_spacing_limit(refinement, 1, 105) isa Float32
+    end
+
     @testset verbose=true "Show" begin
         callback = TrixiParticles.ParticleRefinementCallback()
         @test repr(callback) == "ParticleRefinementCallback(interval=1)"
