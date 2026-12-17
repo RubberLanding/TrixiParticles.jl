@@ -46,6 +46,11 @@ Default `gap_ratio = 4.0` corresponds to **case (c)**.
                                    "out_two_cylinders_S4.0/boundary_2_<n>.vtu",
                                    "out_two_cylinders_S4.0/boundary_3_<n>.vtu"))'
    ```
+   - All files must have the same number `<n>`. The start time is read from the files, and `tspan[2]` is still the final time. Files are written every `saving_dt = 10.0`, so reduce it for more frequent checkpoints.
+   - Use a new `output_directory` for every restart. The output files are numbered from 0 again, so the script rejects the directory of the restart files. `metrics.csv` also starts at the restart time, and the files of all parts have to be joined for the full time series.
+   - Use the same geometry and refinement parameters as in the first run, including `cylinder_layers`. They are not stored in the files.
+   - The startup refinement is skipped. The files must contain `mass`, `smoothing_length` and `target_spacing`, so files written before restarts with refinement were supported are rejected.
+   - The buffer (`n_buffer_refinement_particles`) is added to the particles in the files, so a restart needs more memory than the first run. At full scale, request at least 64 GB of host memory.
 
 4. Plot Figure 6 after the runs finish:
    ```bash

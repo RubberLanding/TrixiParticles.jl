@@ -11,6 +11,9 @@ integration time by adding additional `tstops` (note that this may change the so
 
 Before the time integration starts, the callback builds the graded particle distribution
 by applying `n_startup_rounds` refinement rounds (see `ParticleRefinement`).
+When the simulation is restarted from files written by a simulation with refinement
+(see `restart_with` in [`semidiscretize`](@ref)), the particles are already graded and
+these rounds are skipped.
 Refinement can add particles to a system, in which case the integrator is resized.
 After refinement, all quantities that are stored in the systems are recomputed,
 so the order of this callback relative to other callbacks does not matter.
@@ -58,7 +61,11 @@ function initial_refinement!(cb, u, t, integrator)
 end
 
 function initial_refinement!(cb::ParticleRefinementCallback, u, t, integrator)
-    check_refinement_buffers(integrator.p.semi)
+    semi = integrator.p.semi
+    check_refinement_buffers(semi)
+
+    # After a restart, the particles are already graded and the startup is skipped
+    any_needs_refinement_startup(semi) || return integrator
 
     @trixi_timeit timer() "refinement startup" begin
         apply_refinement!(refinement_startup!, integrator)

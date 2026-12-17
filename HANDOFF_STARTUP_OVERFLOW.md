@@ -98,7 +98,7 @@ The flow starts impulsively, so these drag values are transient and not a valida
 - **Script default:** set `cylinder_layers = 50`, or pass it in every run.
 - **Long runs:** nothing past `t = 0.5` has been tested.
 - **Speed of sound for `S = 1.2D`:** the fastest particle reached 3.5 at `t = 0.1`, but the sound speed assumes `v_max = 1.5`. Check whether this settles after the start.
-- **No restarts:** `semidiscretize` rejects `restart_with` when refinement is on, although the validation README describes restarting. Each `T = 250` run must finish in one job.
+- **Restarts:** supported since 2026-12-17, see the validation README. Runs written before that, including `out_staged_S4.0_t5`, lack the required fields. A `T = 250` run can now be split into several jobs, but request 64 GB of host memory instead of 32 GB.
 
 ## Run commands
 

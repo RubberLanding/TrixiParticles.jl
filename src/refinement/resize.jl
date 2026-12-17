@@ -25,17 +25,8 @@ of the resized systems are recreated with the new number of particles.
 function resize_systems!(v_ode, u_ode, semi, n_particles)
     (; systems) = semi
 
-    if length(n_particles) != length(systems)
-        throw(ArgumentError("`n_particles` must have one entry per system"))
-    end
-
-    resized = [n_particles[i] != nparticles(systems[i]) for i in eachindex(systems)]
+    resized = systems_to_resize(semi, n_particles)
     any(resized) || return semi
-
-    # Check all systems before changing anything
-    for i in eachindex(systems)
-        resized[i] && check_resize(systems[i], n_particles[i], i, semi)
-    end
 
     v_old = copy(v_ode)
     u_old = copy(u_ode)
@@ -43,15 +34,11 @@ function resize_systems!(v_ode, u_ode, semi, n_particles)
     ranges_u_old = copy(semi.ranges_u)
     n_particles_old = [nparticles(system) for system in systems]
 
-    for i in eachindex(systems)
-        resized[i] && resize_system!(systems[i], n_particles[i])
-    end
-
-    resize_open_boundaries!(semi, resized)
+    resize_systems_without_ode!(semi, n_particles, resized)
 
     # The particles of each system are stored in a contiguous range with the particle
     # as the last dimension, so the old data is the beginning of the new range.
-    ranges_v, ranges_u = ranges_vu(systems)
+    (; ranges_v, ranges_u) = semi
     resize!(v_ode, sum(length, ranges_v))
     resize!(u_ode, sum(length, ranges_u))
 
@@ -65,9 +52,6 @@ function resize_systems!(v_ode, u_ode, semi, n_particles)
              first(ranges_u[i]):(first(ranges_u[i]) + n_u - 1)) .= view(u_old,
                                                                         ranges_u_old[i])
     end
-
-    copyto!(semi.ranges_v, ranges_v)
-    copyto!(semi.ranges_u, ranges_u)
 
     # Initialize the new particles as inactive particles
     foreach_system(semi) do system
@@ -85,10 +69,94 @@ function resize_systems!(v_ode, u_ode, semi, n_particles)
         end
     end
 
-    resize_neighborhood_searches!(semi.neighborhood_search_handler, semi, resized)
     initialize_resized_neighborhood_searches!(semi, u_ode, resized)
 
     return semi
+end
+
+# Return which systems change their number of particles, after checking that they can
+function systems_to_resize(semi, n_particles)
+    (; systems) = semi
+
+    if length(n_particles) != length(systems)
+        throw(ArgumentError("`n_particles` must have one entry per system"))
+    end
+
+    resized = [n_particles[i] != nparticles(systems[i]) for i in eachindex(systems)]
+
+    # Check all systems before changing anything
+    for i in eachindex(systems)
+        resized[i] && check_resize(systems[i], n_particles[i], i, semi)
+    end
+
+    return resized
+end
+
+# Resize the systems, their ranges in `v_ode` and `u_ode` and the neighborhood searches,
+# but not `v_ode` and `u_ode` themselves.
+# The recreated neighborhood searches still have to be initialized. They are moved to
+# `nhs_backend`, which must be the backend on which the systems are stored.
+function resize_systems_without_ode!(semi, n_particles, resized;
+                                     nhs_backend=semi.parallelization_backend)
+    (; systems) = semi
+
+    for i in eachindex(systems)
+        resized[i] && resize_system!(systems[i], n_particles[i])
+    end
+
+    resize_open_boundaries!(semi, resized)
+
+    ranges_v, ranges_u = ranges_vu(systems)
+    copyto!(semi.ranges_v, ranges_v)
+    copyto!(semi.ranges_u, ranges_u)
+
+    resize_neighborhood_searches!(semi.neighborhood_search_handler, semi, resized,
+                                  nhs_backend)
+
+    return semi
+end
+
+# Resize the fluid systems with particle refinement so that they can hold the particles
+# of the restart files. This is called by `semidiscretize` before the initial condition
+# is allocated. Refinement adds particles to a system (see `split_particles!`), so a
+# restart file can hold more particles than the system was created with.
+# A resized system has `buffer_size` free particles after the restart, as after a resize
+# in `split_particles!`. All other systems keep their number of particles.
+resize_systems_for_restart!(semi, restart_with::Nothing) = semi
+
+function resize_systems_for_restart!(semi, restart_with)
+    n_particles = [restart_capacity(system, restart_file)
+                   for (system, restart_file) in zip(semi.systems, restart_with)]
+
+    resized = systems_to_resize(semi, n_particles)
+    any(resized) || return semi
+
+    # `semidiscretize` initializes the neighborhood searches on the CPU and only then moves
+    # them to the GPU together with the systems, so they have to stay on the CPU here.
+    return resize_systems_without_ode!(semi, n_particles, resized;
+                                       nhs_backend=PolyesterBackend())
+end
+
+restart_capacity(system, restart_file) = nparticles(system)
+
+function restart_capacity(system::AbstractFluidSystem, restart_file)
+    return restart_capacity(system, get_refinement(system), restart_file)
+end
+
+restart_capacity(system, ::Nothing, restart_file) = nparticles(system)
+
+function restart_capacity(system, refinement, restart_file)
+    (; buffer) = system
+
+    # Particle refinement requires a buffer (see `check_refinement_buffers`)
+    buffer isa SystemBuffer || return nparticles(system)
+
+    # The number of active particles when the file was written
+    n_restart = ReadVTK.VTKFile(restart_file).n_points
+
+    n_restart + buffer.buffer_size <= nparticles(system) && return nparticles(system)
+
+    return n_restart + buffer.buffer_size
 end
 
 function check_resize(system, n, system_index, semi)
@@ -180,9 +248,10 @@ end
 
 # Recreate the neighborhood searches with resized neighbor systems for the new number of
 # particles. Note that a TLSPH self-interaction is never resized.
-function resize_neighborhood_searches!(handler::PairsNHSHandler, semi, resized)
+function resize_neighborhood_searches!(handler::PairsNHSHandler, semi, resized,
+                                       parallelization_backend)
     (; neighborhood_searches) = handler
-    (; systems, parallelization_backend) = semi
+    (; systems) = semi
 
     for neighbor_index in eachindex(systems)
         resized[neighbor_index] || continue
@@ -200,9 +269,10 @@ function resize_neighborhood_searches!(handler::PairsNHSHandler, semi, resized)
     return handler
 end
 
-function resize_neighborhood_searches!(handler::SharedNHSHandler, semi, resized)
+function resize_neighborhood_searches!(handler::SharedNHSHandler, semi, resized,
+                                       parallelization_backend)
     (; neighborhood_searches) = handler
-    (; systems, parallelization_backend) = semi
+    (; systems) = semi
 
     for neighbor_index in eachindex(systems)
         resized[neighbor_index] || continue

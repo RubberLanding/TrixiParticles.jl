@@ -68,7 +68,18 @@ saving_dt = 10.0
 postprocess_dt = 0.05
 snapshot_times = [250.0]
 output_directory = "out_two_cylinders_S$(gap_ratio)"
+
+# To restart, pass the VTU files of one output time, in the order of the systems:
+# `fluid_1`, `open_boundary_1`, `boundary_1` (walls), `boundary_2` (upper cylinder)
+# and `boundary_3` (lower cylinder). Use a new `output_directory`.
 restart_with = nothing
+
+# The output files of a restarted simulation are numbered from 0 again
+if !isnothing(restart_with) &&
+   any(file -> abspath(dirname(file)) == abspath(output_directory), restart_with)
+    throw(ArgumentError("restarting into the directory of the restart files would " *
+                        "overwrite them, use a different `output_directory`"))
+end
 
 # ==========================================================================================
 # ==== Geometry & Initial Conditions
@@ -480,8 +491,10 @@ pp_callback = PostprocessCallback(; dt=postprocess_dt, output_directory,
                                   wall_time,
                                   snapshot)
 
-callbacks = CallbackSet(info_callback, saving_callback, UpdateCallback(),
-                        refinement_callback, pp_callback)
+# Save after the refinement, so that the first files contain the graded particles after the
+# startup. A restart skips the startup, so it must not start from the initial condition.
+callbacks = CallbackSet(info_callback, UpdateCallback(), refinement_callback,
+                        saving_callback, pp_callback)
 
 sol = solve(ode, RDPK3SpFSAL35(),
             abstol=1e-5,
