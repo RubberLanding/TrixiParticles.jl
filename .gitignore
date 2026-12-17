@@ -14,12 +14,17 @@ docs/src/tutorials
 run
 !.zenodo.json
 *.png
+*.pdf
 *.jpg
 *.gif
 *.svg
 *.vtu
 *.pvd
 *.mp4
+
+# Experiment notes and markdown logs
+experiments/**/*.md
+experiments/**/*.md.bak
 
 # ParaView states
 *.pvsm
