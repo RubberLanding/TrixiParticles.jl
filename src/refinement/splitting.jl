@@ -52,9 +52,10 @@ function collect_split_candidates!(system, refinement, u_ode, semi)
     set_zero!(split_candidate)
 
     @threaded semi for particle in each_integrated_particle(system)
-        mass = hydrodynamic_mass(system, particle)
-        split_candidate[particle] = mass >
-                                    max_mass_factor * reference_mass(system, particle)
+        # `each_integrated_particle` only returns particles that are in bounds
+        mass = @inbounds hydrodynamic_mass(system, particle)
+        m_ref = @inbounds reference_mass(system, particle)
+        @inbounds split_candidate[particle] = mass > max_mass_factor * m_ref
     end
 
     foreach_system(semi) do neighbor_system
@@ -89,7 +90,8 @@ function skip_splitting_near_boundary!(system,
     (; epsilon) = splitting_pattern
 
     directions = split_directions(splitting_pattern, Val(ndims(system)))
-    min_distance = neighbor_system.initial_condition.particle_spacing / 2
+    min_distance = convert(eltype(system),
+                           neighbor_system.initial_condition.particle_spacing / 2)
 
     u = wrap_u(u_ode, system, semi)
     u_neighbor = wrap_u(u_ode, neighbor_system, semi)
@@ -100,13 +102,14 @@ function skip_splitting_near_boundary!(system,
     foreach_point_neighbor(system, neighbor_system, system_coords, neighbor_coords, semi;
                            points=each_integrated_particle(system)) do particle, _,
                                                                        pos_diff, _
-        split_candidate[particle] || return
+        # The neighborhood search makes sure that `particle` is in bounds
+        (@inbounds split_candidate[particle]) || return
 
         # `pos_diff` is the position of `particle` relative to the boundary particle
-        offset = epsilon * smoothing_length(system, particle)
+        offset = epsilon * @inbounds smoothing_length(system, particle)
         for direction in directions
             if norm(pos_diff + offset * direction) < min_distance
-                split_candidate[particle] = false
+                @inbounds split_candidate[particle] = false
             end
         end
     end
@@ -130,17 +133,18 @@ function skip_splitting_near_boundary!(system, neighbor_system::OpenBoundarySyst
     u = wrap_u(u_ode, system, semi)
 
     @threaded semi for particle in each_integrated_particle(system)
-        split_candidate[particle] || return
+        # `each_integrated_particle` only returns particles that are in bounds
+        (@inbounds split_candidate[particle]) || return
 
-        position = current_coords(u, system, particle)
-        offset = epsilon * smoothing_length(system, particle)
+        position = @inbounds current_coords(u, system, particle)
+        offset = epsilon * @inbounds smoothing_length(system, particle)
 
         for direction in directions
             new_position = position + offset * direction
 
             foreach_noalloc(boundary_zones) do boundary_zone
                 if is_in_boundary_zone(boundary_zone, new_position)
-                    split_candidate[particle] = false
+                    @inbounds split_candidate[particle] = false
                 end
             end
         end
@@ -192,57 +196,74 @@ function apply_splitting!(system, v_ode, u_ode, semi)
     # candidates. So all velocities of the new particles are computed before any particle
     # is changed. They are stored in the free slots, which are not neighbors of any
     # particle, so that no extra memory is needed.
-    if split_velocity_gradient
-        @threaded semi for i in eachindex(candidates)
-            particle = candidates[i]
+    if split_velocity_gradient && !isempty(candidates)
+        NDIMS = ndims(system)
+        ELTYPE = eltype(system)
+        zero_mat = zero(SMatrix{NDIMS, NDIMS, ELTYPE, NDIMS * NDIMS})
+        grad_A = similar(split_candidate, typeof(zero_mat), length(candidates))
+        grad_B = similar(split_candidate, typeof(zero_mat), length(candidates))
+        fill!(grad_A, zero_mat)
+        fill!(grad_B, zero_mat)
 
-            offset = epsilon * smoothing_length(system, particle)
-            velocity = current_velocity(v, system, particle)
-            grad_v = split_velocity_gradient_matrix(system, particle, v_ode, u_ode, semi)
+        foreach_system(semi) do neighbor_system
+            accumulate_velocity_gradient_sums!(grad_A, grad_B, system, neighbor_system,
+                                               candidates, v, u, v_ode, u_ode, semi)
+        end
+
+        @threaded semi for i in eachindex(candidates)
+            particle = @inbounds candidates[i]
+
+            offset = epsilon * @inbounds smoothing_length(system, particle)
+            velocity = @inbounds current_velocity(v, system, particle)
+            A = @inbounds grad_A[i]
+            B = @inbounds grad_B[i]
+            grad_v = abs(det(B)) > 1e-3 ? A * inv(B) : zero_mat
 
             for j in 1:n_new_per_particle
-                new_particle = free_slots[(i - 1) * n_new_per_particle + j]
+                new_particle = @inbounds free_slots[(i - 1) * n_new_per_particle + j]
                 new_velocity = velocity + grad_v * (offset * directions[j])
-                set_particle_velocity!(v, system, new_particle, new_velocity)
+                @inbounds set_particle_velocity!(v, system, new_particle, new_velocity)
             end
         end
     end
 
+    # The candidates and free slots are valid particle indices, and the assertion above
+    # makes sure that there are enough free slots, so all accesses below are in bounds.
     @threaded semi for i in eachindex(candidates)
-        particle = candidates[i]
+        particle = @inbounds candidates[i]
 
-        h = smoothing_length(system, particle)
-        mass = hydrodynamic_mass(system, particle) / n_split
-        position = current_coords(u, system, particle)
-        velocity = current_velocity(v, system, particle)
+        h = @inbounds smoothing_length(system, particle)
+        mass = @inbounds hydrodynamic_mass(system, particle) / n_split
+        position = @inbounds current_coords(u, system, particle)
+        velocity = @inbounds current_velocity(v, system, particle)
         # TODO: The density of EDAC with `SummationDensity` is the one of the last
         # right-hand side evaluation. Check if this causes problems.
-        density = current_density(v, system, particle)
-        pressure = current_pressure(v, system, particle)
-        spacing = target_spacing[particle]
+        density = @inbounds current_density(v, system, particle)
+        pressure = @inbounds current_pressure(v, system, particle)
+        spacing = @inbounds target_spacing[particle]
 
         # The particle itself stays in the center (Vacondio et al. 2016)
-        set_particle_mass!(system, particle, mass)
-        set_particle_smoothing_length!(system, particle, alpha * h)
+        @inbounds set_particle_mass!(system, particle, mass)
+        @inbounds set_particle_smoothing_length!(system, particle, alpha * h)
 
         # As in the code of Haftu et al., the new particles copy the properties
         # of the particle. With `split_velocity_gradient`, their velocities are
         # already set above.
         for j in 1:n_new_per_particle
-            new_particle = free_slots[(i - 1) * n_new_per_particle + j]
+            new_particle = @inbounds free_slots[(i - 1) * n_new_per_particle + j]
             new_position = position + epsilon * h * directions[j]
 
-            set_particle_position!(u, system, new_particle, new_position)
+            @inbounds set_particle_position!(u, system, new_particle, new_position)
             if !split_velocity_gradient
-                set_particle_velocity!(v, system, new_particle, velocity)
+                @inbounds set_particle_velocity!(v, system, new_particle, velocity)
             end
-            set_particle_density!(v, system, new_particle, density)
-            set_particle_pressure!(v, system, new_particle, pressure)
-            set_particle_mass!(system, new_particle, mass)
-            set_particle_smoothing_length!(system, new_particle, alpha * h)
-            target_spacing[new_particle] = spacing
+            @inbounds set_particle_density!(v, system, new_particle, density)
+            @inbounds set_particle_pressure!(v, system, new_particle, pressure)
+            @inbounds set_particle_mass!(system, new_particle, mass)
+            @inbounds set_particle_smoothing_length!(system, new_particle, alpha * h)
+            @inbounds target_spacing[new_particle] = spacing
 
-            active_particle[new_particle] = true
+            @inbounds active_particle[new_particle] = true
         end
     end
 
@@ -260,20 +281,10 @@ end
 # flow, and the correction `B_a⁻¹` makes up for the missing support near walls.
 # When `B_a` is (almost) singular, e.g. for an isolated particle, return a zero gradient,
 # so that the new particles copy the velocity.
-function split_velocity_gradient_matrix(system, particle, v_ode, u_ode, semi)
-    sums = map(semi.systems) do neighbor_system
-        return velocity_gradient_sums(system, neighbor_system, particle, v_ode, u_ode, semi)
-    end
-    A, B = reduce((x, y) -> x .+ y, sums)
-
-    abs(det(B)) > 1e-3 || return zero(A)
-
-    return A * inv(B)
-end
-
-@inline function velocity_gradient_sums(system, neighbor_system, particle,
-                                        v_ode, u_ode, semi)
-    return zero_gradient_sums(system)
+@inline function accumulate_velocity_gradient_sums!(grad_A, grad_B, system,
+                                                    neighbor_system, candidates,
+                                                    v, u, v_ode, u_ode, semi)
+    return nothing
 end
 
 @inline function zero_gradient_sums(system)
@@ -283,39 +294,47 @@ end
     return z, z
 end
 
-@inline function velocity_gradient_sums(system,
-                                        neighbor_system::Union{AbstractFluidSystem,
-                                                               OpenBoundarySystem},
-                                        particle, v_ode, u_ode, semi)
-    v = wrap_v(v_ode, system, semi)
-    u = wrap_u(u_ode, system, semi)
+function accumulate_velocity_gradient_sums!(grad_A, grad_B, system,
+                                            neighbor_system::Union{AbstractFluidSystem,
+                                                                   OpenBoundarySystem},
+                                            candidates, v, u, v_ode, u_ode, semi)
     v_neighbor = wrap_v(v_ode, neighbor_system, semi)
     u_neighbor = wrap_u(u_ode, neighbor_system, semi)
     system_coords = current_coordinates(u, system)
     neighbor_coords = current_coordinates(u_neighbor, neighbor_system)
     neighborhood_search = get_neighborhood_search(system, neighbor_system, semi)
+    backend = semi.parallelization_backend
 
-    v_a = current_velocity(v, system, particle)
-    init = zero_gradient_sums(system)
+    @threaded semi for i in eachindex(candidates)
+        particle = @inbounds candidates[i]
+        v_a = @inbounds current_velocity(v, system, particle)
+        init = zero_gradient_sums(system)
 
-    return mapreduce_symmetric_neighbor((x, y) -> x .+ y, system, neighbor_system,
-                                        system_coords, neighbor_coords,
-                                        neighborhood_search,
-                                        semi.parallelization_backend, particle;
-                                        init) do particle, neighbor, pos_diff, distance
-        # Skip the particle itself and neighbors with (almost) the same position,
-        # where the kernel gradient would divide by zero (see `almostzero`)
-        distance < almostzero(smoothing_length(system, particle)) && return init
+        A_i, B_i = mapreduce_symmetric_neighbor((x, y) -> x .+ y, system, neighbor_system,
+                                                system_coords, neighbor_coords,
+                                                neighborhood_search, backend, particle;
+                                                init) do particle, neighbor, pos_diff,
+                                                         distance
+            # Skip the particle itself and neighbors with (almost) the same position,
+            # where the kernel gradient would divide by zero (see `almostzero`)
+            distance < almostzero(smoothing_length(system, particle)) && return init
 
-        grad_kernel = symmetric_kernel_grad(system, neighbor_system,
-                                            pos_diff, distance, particle, neighbor)
+            grad_kernel = symmetric_kernel_grad(system, neighbor_system,
+                                                pos_diff, distance, particle, neighbor)
 
-        m_b = @inbounds hydrodynamic_mass(neighbor_system, neighbor)
-        rho_b = @inbounds current_density(v_neighbor, neighbor_system, neighbor)
-        v_b = @inbounds current_velocity(v_neighbor, neighbor_system, neighbor)
-        volume_b = m_b / rho_b
+            m_b = @inbounds hydrodynamic_mass(neighbor_system, neighbor)
+            rho_b = @inbounds current_density(v_neighbor, neighbor_system, neighbor)
+            v_b = @inbounds current_velocity(v_neighbor, neighbor_system, neighbor)
+            volume_b = m_b / rho_b
 
-        # `pos_diff` is `x_a - x_b`
-        return volume_b * (v_b - v_a) * grad_kernel', -volume_b * pos_diff * grad_kernel'
+            # `pos_diff` is `x_a - x_b`
+            return volume_b * (v_b - v_a) * grad_kernel',
+                   -volume_b * pos_diff * grad_kernel'
+        end
+
+        @inbounds grad_A[i] += A_i
+        @inbounds grad_B[i] += B_i
     end
+
+    return nothing
 end

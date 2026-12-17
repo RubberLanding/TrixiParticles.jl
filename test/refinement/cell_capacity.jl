@@ -103,6 +103,40 @@
         end
     end
 
+    @testset "Tree" begin
+        # Many leaves of the tree stay at the size of the root cells,
+        # so they need the same capacity as the cells of a grid
+        cell_list = PointNeighbors.TreeCellList(; min_corner=(-0.5, -0.5),
+                                                max_corner=(1.5, 1.5), max_level=1)
+        tree = PointNeighbors.TreeNeighborhoodSearch{2}(; cell_list,
+                                                        update_strategy=SerialUpdate())
+        semi = Semidiscretization(create_systems()...; neighborhood_search=tree,
+                                  parallelization_backend=SerialBackend())
+        ode = semidiscretize(semi, (0.0, 0.1))
+        v_ode, u_ode = ode.u0.x
+        (; semi) = ode.p
+
+        fluid_system, boundary_system = semi.systems
+        nhs_fluid = TrixiParticles.get_neighborhood_search(fluid_system, semi)
+        finest_cell_size = nhs_fluid.cell_list.actual_root_cell_size ./
+                           (2^max(nhs_fluid.cell_list.max_level, 0))
+        n_expected = ceil(Int,
+                          TrixiParticles.REFINEMENT_POINTS_PER_CELL_FACTOR *
+                          prod(finest_cell_size ./ min_spacing))
+        @test n_expected > 100
+
+        (; fluid_fluid, boundary_fluid, fluid_boundary) = capacities(semi)
+        @test fluid_fluid == n_expected
+        @test boundary_fluid == n_expected
+        @test fluid_boundary == 100
+
+        # Resizing recreates the neighborhood searches and must keep their capacity
+        TrixiParticles.resize_systems!(v_ode, u_ode, semi,
+                                       [nparticles(fluid_system) + 7,
+                                           nparticles(boundary_system)])
+        @test capacities(semi) == (; fluid_fluid, boundary_fluid, fluid_boundary)
+    end
+
     @testset "Without Refinement" begin
         fluid_system = EntropicallyDampedSPHSystem(tank.fluid; smoothing_kernel,
                                                    smoothing_length=1.2 * particle_spacing,

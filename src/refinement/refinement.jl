@@ -38,11 +38,12 @@ Refinement is applied by the [`ParticleRefinementCallback`](@ref), which also bu
 graded particle distribution before the time integration starts.
 The fluid system needs a `buffer_size`, since splitting activates buffer particles.
 
-With a [`FullGridCellList`](@ref), the cells of the neighborhood searches that store the
-particles of a fluid with refinement hold many more particles than without refinement,
-since the cell size is determined by the coarsest particles. Therefore, the
-`max_points_per_cell` of these cell lists is increased automatically to seven times the
-number of particles in a cell with a uniform distribution at `min_spacing`.
+With a [`FullGridCellList`](@ref) or a `TreeCellList`, the cells of the
+neighborhood searches that store the particles of a fluid with refinement hold many more
+particles than without refinement, since the cell size is determined by the coarsest
+particles. Therefore, the `max_points_per_cell` of these cell lists is increased
+automatically to seven times the number of particles in a cell with a uniform distribution
+at `min_spacing`.
 A larger `max_points_per_cell` passed to the cell list is kept.
 
 # Keywords
@@ -97,10 +98,40 @@ function ParticleRefinement(; spacing_ratio, min_spacing, max_spacing, reference
         refinement_criteria = (refinement_criteria,)
     end
 
+    # The default factors are `Float64`, so promote them with the passed values.
+    # The fluid system converts all values to its element type
+    # (see `convert_refinement_eltype`).
+    (spacing_ratio, min_spacing, max_spacing, smoothing_length_factor, reference_density,
+     max_mass_factor,
+     min_mass_factor) = promote(spacing_ratio, min_spacing, max_spacing,
+                                smoothing_length_factor, reference_density,
+                                max_mass_factor, min_mass_factor)
+
     return ParticleRefinement(spacing_ratio, min_spacing, max_spacing,
                               smoothing_length_factor, reference_density,
                               refinement_criteria, splitting_pattern, max_mass_factor,
                               min_mass_factor, shifting_technique, n_startup_rounds,
+                              split_velocity_gradient)
+end
+
+# Convert all values of the refinement to the element type of the fluid system.
+# Otherwise, the `Float64` defaults would turn `Float32` computations into
+# `Float64` computations, which are slow or not supported on GPUs.
+convert_refinement_eltype(::Nothing, ELTYPE) = nothing
+
+function convert_refinement_eltype(refinement::ParticleRefinement, ELTYPE)
+    (; spacing_ratio, min_spacing, max_spacing, smoothing_length_factor,
+     reference_density, criteria, splitting_pattern, max_mass_factor, min_mass_factor,
+     shifting_technique, n_startup_rounds, split_velocity_gradient) = refinement
+
+    return ParticleRefinement(convert(ELTYPE, spacing_ratio), convert(ELTYPE, min_spacing),
+                              convert(ELTYPE, max_spacing),
+                              convert(ELTYPE, smoothing_length_factor),
+                              convert(ELTYPE, reference_density), criteria,
+                              convert_splitting_eltype(splitting_pattern, ELTYPE),
+                              convert(ELTYPE, max_mass_factor),
+                              convert(ELTYPE, min_mass_factor),
+                              shifting_technique, n_startup_rounds,
                               split_velocity_gradient)
 end
 
@@ -119,9 +150,9 @@ end
 # spacing of the reference mass is at most `max_spacing`.
 @inline function max_smoothing_length(system)
     (; max_spacing, max_mass_factor) = get_refinement(system)
+    factor = root_ndims(max_mass_factor, Val(ndims(system)))
 
-    return spacing_to_smoothing_length(system,
-                                       max_mass_factor^(1 / ndims(system)) * max_spacing)
+    return spacing_to_smoothing_length(system, factor * max_spacing)
 end
 
 # The smoothing length that determines the search radius of the neighborhood searches
@@ -183,6 +214,59 @@ function ensure_refinement_cell_capacity(nhs,
 
     return copy_neighborhood_search(template, PointNeighbors.search_radius(nhs),
                                     nparticles(neighbor))
+end
+
+# The leaves of a `TreeCellList` are only split where the search radii of all particles
+# around them allow it, so many leaves stay at the size of the root cells
+# (the search radius) and hold as many particles as the cells of a `FullGridCellList`.
+function ensure_refinement_cell_capacity(nhs::TreeNeighborhoodSearch, neighbor)
+    (; cell_list) = nhs
+    r_nhs = PointNeighbors.search_radius(nhs)
+    iszero(r_nhs) && return nhs
+
+    if neighbor isa AbstractFluidSystem && !isnothing(get_refinement(neighbor))
+        refinement = get_refinement(neighbor)
+        r_min = compact_support(system_smoothing_kernel(neighbor),
+                                spacing_to_smoothing_length(neighbor,
+                                                            refinement.min_spacing))
+    elseif nhs isa VariableRadiusTreeNHS && neighbor isa WallBoundarySystem
+        r_min = compact_support(system_smoothing_kernel(neighbor),
+                                initial_smoothing_length(neighbor))
+    else
+        return nhs
+    end
+
+    auto_max_level = (r_min > 0 && r_nhs > r_min) ?
+                     max(0, floor(Int, log2(r_nhs / r_min))) : 0
+    target_level = cell_list.max_level <= 0 ? auto_max_level :
+                   min(cell_list.max_level, auto_max_level)
+
+    finest_cell_size = cell_list.actual_root_cell_size ./ (2^target_level)
+    current_max_points = PointNeighbors.max_points_per_cell(cell_list.cells)
+    n_required = (neighbor isa AbstractFluidSystem &&
+                  cell_list.cells isa PointNeighbors.DynamicVectorOfVectors) ?
+                 max(current_max_points,
+                     refinement_points_per_cell(neighbor, finest_cell_size)) :
+                 current_max_points
+
+    if target_level == cell_list.max_level && n_required <= current_max_points
+        return nhs
+    end
+
+    # Create a template with the required level and capacity and copy it
+    # with the same search radius and number of points
+    template_cell_list = PointNeighbors.TreeCellList(; cell_list.min_corner,
+                                                     cell_list.max_corner,
+                                                     max_level=target_level,
+                                                     cell_list.capacity,
+                                                     backend=typeof(cell_list.cells),
+                                                     max_points_per_cell=n_required)
+    template = TreeNeighborhoodSearch{ndims(nhs)}(; cell_list=template_cell_list,
+                                                  pruning=PointNeighbors.uses_pruning(nhs),
+                                                  nhs.neighbor_criterion,
+                                                  nhs.periodic_box, nhs.update_strategy)
+
+    return copy_neighborhood_search(template, r_nhs, nparticles(neighbor))
 end
 
 @inline refinement_points_per_cell(system, cell_size) = 0
@@ -322,7 +406,7 @@ function create_cache_refinement(initial_condition, refinement)
 
     # The target spacing persists between refinement calls (see `update_target_spacing!`).
     # Initialize it with the spacing that corresponds to the initial mass.
-    target_spacing = (initial_condition.mass ./ reference_density) .^ (1 / NDIMS)
+    target_spacing = root_ndims.(initial_condition.mass ./ reference_density, Val(NDIMS))
     target_spacing_tmp = similar(target_spacing)
 
     # Use `zeros(Bool, n)` instead of `falses(n)`, since writing to a `BitVector`
@@ -391,25 +475,36 @@ end
 @propagate_inbounds function reference_mass(system, particle)
     (; reference_density) = get_refinement(system)
 
-    return reference_density * system.cache.target_spacing[particle]^ndims(system)
+    spacing = system.cache.target_spacing[particle]
+
+    return reference_density * power_ndims(spacing, Val(ndims(system)))
 end
+
+# `x^(1 / NDIMS)` and `x^NDIMS`, e.g., to convert between particle spacing and volume.
+# With `Float32` arguments, `^` computes in `Float64` on the CPU, which some GPUs
+# don't support, and `x^NDIMS` is only a multiplication for a literal exponent.
+@inline root_ndims(x, ::Val{1}) = x
+@inline root_ndims(x, ::Val{2}) = sqrt(x)
+@inline root_ndims(x, ::Val{3}) = cbrt(x)
+
+@inline power_ndims(x, ::Val{NDIMS}) where {NDIMS} = Base.literal_pow(^, x, Val(NDIMS))
 
 # A particle that is activated in a fluid system, e.g. by an inflow, gets the target spacing
 # that corresponds to its mass. Otherwise, it would keep the values of the buffer slot.
 @inline initialize_refined_particle!(system, particle) = system
 
-@inline function initialize_refined_particle!(system::AbstractFluidSystem, particle)
+@propagate_inbounds function initialize_refined_particle!(system::AbstractFluidSystem,
+                                                          particle)
     return initialize_refined_particle!(system, get_refinement(system), particle)
 end
 
 @inline initialize_refined_particle!(system, ::Nothing, particle) = system
 
-@inline function initialize_refined_particle!(system, refinement, particle)
+@propagate_inbounds function initialize_refined_particle!(system, refinement, particle)
     (; target_spacing, is_fixed) = system.cache
-    (; reference_density) = refinement
 
-    mass = hydrodynamic_mass(system, particle)
-    target_spacing[particle] = (mass / reference_density)^(1 / ndims(system))
+    # The spacing that corresponds to the mass of the particle
+    target_spacing[particle] = particle_spacing(system, refinement, particle)
     is_fixed[particle] = false
 
     return system
