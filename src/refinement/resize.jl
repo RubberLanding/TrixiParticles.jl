@@ -69,7 +69,9 @@ function resize_systems!(v_ode, u_ode, semi, n_particles)
         end
     end
 
-    initialize_resized_neighborhood_searches!(semi, u_ode, resized)
+    @trixi_timeit timer() "recreate nhs" begin
+        initialize_resized_neighborhood_searches!(semi, u_ode, resized)
+    end
 
     return semi
 end

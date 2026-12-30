@@ -6,7 +6,7 @@
 function split_particles!(semi, v_ode, u_ode)
     n_new_particles = zeros(Int, length(semi.systems))
 
-    foreach_system(semi) do system
+    @trixi_timeit timer() "candidates" foreach_system(semi) do system
         n_new_particles[system_indices(system, semi)] = collect_split_candidates!(system,
                                                                                   u_ode,
                                                                                   semi)
@@ -14,21 +14,23 @@ function split_particles!(semi, v_ode, u_ode)
 
     sum(n_new_particles) == 0 && return semi
 
-    capacities = zeros(Int, length(semi.systems))
-    foreach_system(semi) do system
-        i = system_indices(system, semi)
-        capacities[i] = capacity_after_split(system, n_new_particles[i])
+    @trixi_timeit timer() "resize systems" begin
+        capacities = zeros(Int, length(semi.systems))
+        foreach_system(semi) do system
+            i = system_indices(system, semi)
+            capacities[i] = capacity_after_split(system, n_new_particles[i])
+        end
+        resize_systems!(v_ode, u_ode, semi, capacities)
     end
-    resize_systems!(v_ode, u_ode, semi, capacities)
 
-    foreach_system(semi) do system
+    @trixi_timeit timer() "apply splitting" foreach_system(semi) do system
         n_new_particles[system_indices(system, semi)] > 0 || return
 
         apply_splitting!(system, v_ode, u_ode, semi)
     end
 
     # The neighborhood searches have to find the new particles
-    update_nhs!(semi, u_ode)
+    @trixi_timeit timer() "update nhs" update_nhs!(semi, u_ode)
 
     return semi
 end
