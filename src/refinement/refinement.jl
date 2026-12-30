@@ -412,7 +412,7 @@ end
 
 # Apply one round of particle refinement to all fluid systems with particle refinement.
 # Note that this can change the length of `v_ode` and `u_ode` (see `resize_systems!`).
-function refinement!(semi, v_ode, u_ode)
+function refinement!(semi, v_ode, u_ode; startup_round=nothing, n_startup_rounds=0)
     # Update all NHS with the current coordinates. The NHS can be outdated when particles
     # were moved, activated or deactivated after the last right-hand side evaluation,
     # e.g., by the open boundaries in the `UpdateCallback`.
@@ -425,6 +425,9 @@ function refinement!(semi, v_ode, u_ode)
         @trixi_timeit timer() "criteria" begin
             apply_spatial_criteria!(system, v_ode, u_ode, semi)
         end
+
+        # Refine in stages during the startup (see `startup_spacing_limit`)
+        limit_startup_spacing!(system, startup_round, n_startup_rounds)
 
         # Update the target spacing of all other particles (Alg. 1)
         @trixi_timeit timer() "target spacing" begin
@@ -459,11 +462,51 @@ end
 # Build the graded spacing field and the matching particle distribution
 # before the time integration starts.
 function refinement_startup!(semi, v_ode, u_ode, n_rounds)
-    for _ in 1:n_rounds
-        refinement!(semi, v_ode, u_ode)
+    for startup_round in 1:n_rounds
+        refinement!(semi, v_ode, u_ode; startup_round, n_startup_rounds=n_rounds)
     end
 
     return semi
+end
+
+# In the startup, the particles near a fine boundary are still coarse, so their compact
+# support is large, and the spatial criterion fixes all particles in a wide band around the
+# boundary to the boundary spacing. Splitting this whole band to the finest spacing creates
+# many times more particles than the final distribution, which are merged again later,
+# and it fills the large neighborhood search cells of the coarse particles with fine ones.
+# Therefore, the target spacing is limited from below, and this limit is reduced by this
+# factor per round. The band becomes narrower as the particles in it become finer.
+const STARTUP_SPACING_FACTOR = 1.5
+
+# The smallest target spacing in this startup round, or zero without a limit.
+# The limit must be gone after about a third of the rounds, so that the remaining rounds can
+# build the graded distribution. With few rounds, it is therefore reduced faster.
+function startup_spacing_limit(refinement, startup_round, n_startup_rounds)
+    (; min_spacing, max_spacing) = refinement
+
+    n_stages = max(div(n_startup_rounds, 3), 1)
+    factor = max(convert(typeof(min_spacing), STARTUP_SPACING_FACTOR),
+                 (max_spacing / min_spacing)^(1 // n_stages))
+    limit = max_spacing / factor^startup_round
+
+    # Boundaries can be finer than `min_spacing`, so don't limit to `min_spacing`.
+    # Avoid an extra stage just above `min_spacing` due to rounding errors.
+    return limit > 1.001f0 * min_spacing ? limit : zero(limit)
+end
+
+# Refinement during the time integration is not limited
+@inline limit_startup_spacing!(system, ::Nothing, n_startup_rounds) = system
+
+function limit_startup_spacing!(system, startup_round, n_startup_rounds)
+    (; target_spacing) = system.cache
+
+    limit = startup_spacing_limit(get_refinement(system), startup_round, n_startup_rounds)
+    iszero(limit) && return system
+
+    # This is a broadcast, so it also works with GPU arrays
+    target_spacing .= max.(target_spacing, limit)
+
+    return system
 end
 
 # Block size of the load balancing of the threaded neighbor loops of a system with
