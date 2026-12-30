@@ -18,8 +18,9 @@ struct ParticleRefinement{ELTYPE, RC, SP, SC}
     # Particles heavier than `max_mass_factor * m_ref` are split, where `m_ref` is the mass
     # that corresponds to the target spacing of the particle (see `reference_mass`).
     max_mass_factor     :: ELTYPE
-    min_mass_factor     :: ELTYPE # Merge limit after splitting, see `merge_particles!`
-    refinement_shifting :: SC     # Shifting after splitting and merging, see `shift_particles!`
+    min_mass_factor         :: ELTYPE # Merge limit after splitting, see `merge_particles!`
+    refinement_shifting     :: SC     # Shifting after splitting and merging, see `shift_particles!`
+    split_velocity_gradient :: Bool   # New particles get `v + (∇v) δ` instead of `v`
 end
 
 """
@@ -28,7 +29,8 @@ end
                        refinement_criteria=SpatialRefinementCriterion(),
                        splitting_pattern=HexagonalSplitting(),
                        max_mass_factor=1.05, min_mass_factor=0.5,
-                       refinement_shifting=ShiftingHaftu())
+                       refinement_shifting=ShiftingHaftu(),
+                       split_velocity_gradient=false)
 
 Adaptive particle refinement for fluid systems following
 [Haftu et al. (2022)](@cite Haftu2022), to be passed as `particle_refinement` to an
@@ -80,6 +82,14 @@ A larger `max_points_per_cell` passed to the cell list is kept.
 - `refinement_shifting`:     Shifting of the particles after splitting and merging, see
                              [`ShiftingHaftu`](@ref). With `nothing`, the particles are
                              not shifted, but their smoothing lengths are still updated.
+- `split_velocity_gradient`: With `false`, the new particles of a split copy the velocity
+                             of the particle that is split, as in Haftu et al.
+                             With `true`, a new particle at the offset `δ` from the
+                             particle gets the velocity `v + (∇v) δ` with a first-order
+                             consistent SPH gradient of the velocity of the fluid and
+                             open boundary neighbors, which is exact for a linear
+                             velocity field. With a symmetric splitting pattern like
+                             [`HexagonalSplitting`](@ref), this conserves momentum.
 
 !!! warning "Experimental Implementation"
     This is an experimental feature and may change in any future releases.
@@ -92,7 +102,8 @@ function ParticleRefinement(; spacing_ratio, min_spacing, max_spacing,
                             refinement_criteria=SpatialRefinementCriterion(),
                             splitting_pattern=HexagonalSplitting(),
                             max_mass_factor=21 // 20, min_mass_factor=1 // 2,
-                            refinement_shifting=ShiftingHaftu())
+                            refinement_shifting=ShiftingHaftu(),
+                            split_velocity_gradient=false)
     if !(refinement_criteria isa Tuple)
         refinement_criteria = (refinement_criteria,)
     end
@@ -144,7 +155,7 @@ function ParticleRefinement(; spacing_ratio, min_spacing, max_spacing,
     return ParticleRefinement(spacing_ratio, min_spacing, max_spacing,
                               smoothing_length_factor, reference_density,
                               refinement_criteria, splitting_pattern, max_mass_factor,
-                              min_mass_factor, refinement_shifting)
+                              min_mass_factor, refinement_shifting, split_velocity_gradient)
 end
 
 # The default number of refinement rounds of the startup in the `ParticleRefinementCallback`.
@@ -443,7 +454,7 @@ convert_refinement_eltype(::Nothing, ELTYPE) = nothing
 function convert_refinement_eltype(refinement::ParticleRefinement, ELTYPE)
     (; spacing_ratio, min_spacing, max_spacing, smoothing_length_factor,
      reference_density, refinement_criteria, splitting_pattern, max_mass_factor,
-     min_mass_factor, refinement_shifting) = refinement
+     min_mass_factor, refinement_shifting, split_velocity_gradient) = refinement
 
     return ParticleRefinement(convert(ELTYPE, spacing_ratio), convert(ELTYPE, min_spacing),
                               convert(ELTYPE, max_spacing),
@@ -452,7 +463,8 @@ function convert_refinement_eltype(refinement::ParticleRefinement, ELTYPE)
                               convert_splitting_eltype(splitting_pattern, ELTYPE),
                               convert(ELTYPE, max_mass_factor),
                               convert(ELTYPE, min_mass_factor),
-                              convert_shifting_eltype(refinement_shifting, ELTYPE))
+                              convert_shifting_eltype(refinement_shifting, ELTYPE),
+                              split_velocity_gradient)
 end
 
 convert_shifting_eltype(::Nothing, ELTYPE) = nothing
