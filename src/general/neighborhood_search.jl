@@ -11,14 +11,16 @@
                                                                                          neighbor_system,
                                                                                          semi)) where {F}
     neighborhood_search = get_neighborhood_search(system, neighbor_system, semi)
+    # Deal the particles to the threads in blocks when the buffer of `system` asks for it
+    points_ = thread_balanced_points(system, points, parallelization_backend)
     f_ = pair_filter(f, Val(has_variable_smoothing_length(system, neighbor_system)),
                      neighborhood_search, system, neighbor_system)
     if isnothing(search_radius)
         foreach_point_neighbor(f_, system_coords, neighbor_coords, neighborhood_search;
-                               points, parallelization_backend)
+                               points=points_, parallelization_backend)
     else
         foreach_point_neighbor(f_, system_coords, neighbor_coords, neighborhood_search;
-                               points, parallelization_backend, search_radius)
+                               points=points_, parallelization_backend, search_radius)
     end
 end
 
