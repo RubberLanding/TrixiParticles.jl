@@ -464,7 +464,7 @@ if isnothing(run_result)
                                    reference_density=fluid_density,
                                    refinement_criteria=SolutionRefinementCriterion(sol_logic),
                                    splitting_pattern=HexagonalSplitting(),
-                                   shifting_technique=refinement_shifting,
+                                   refinement_shifting=refinement_shifting,
                                    split_velocity_gradient)
             else
                 nothing

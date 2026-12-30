@@ -128,7 +128,7 @@ refinement = ParticleRefinement(; spacing_ratio=grading_ratio,
                                 min_spacing, max_spacing,
                                 smoothing_length_factor=smoothing_length_ratio,
                                 reference_density=fluid_density,
-                                splitting_pattern, shifting_technique=refinement_shifting,
+                                splitting_pattern, refinement_shifting=refinement_shifting,
                                 refinement_criteria, split_velocity_gradient)
 
 # Shifting of the time integration (a separate variable, since `trixi_include` would replace

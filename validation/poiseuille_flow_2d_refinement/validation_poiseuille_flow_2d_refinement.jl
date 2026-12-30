@@ -516,7 +516,7 @@ if isnothing(run_result)
                                             refinement_criteria=(SpatialRefinementCriterion(),
                                                                  SolutionRefinementCriterion(box_logic)),
                                             splitting_pattern=HexagonalSplitting(),
-                                            shifting_technique=refinement_shifting,
+                                            refinement_shifting=refinement_shifting,
                                             split_velocity_gradient)
         compact_sup = TP.compact_support(WendlandC2Kernel{2}(),
                                          smoothing_length_ratio * max_spacing)

@@ -666,7 +666,7 @@ if isnothing(run_result)
                            smoothing_length_factor=1.5,
                            reference_density=fluid_density,
                            refinement_criteria=refinement_criteria_val,
-                           shifting_technique=refinement_shifting,
+                           refinement_shifting=refinement_shifting,
                            split_velocity_gradient,
                            kernel_grad_formulation)
     else

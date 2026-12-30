@@ -586,7 +586,7 @@ if isnothing(run_result)
                      ParticleRefinement(; spacing_ratio=refinement_spacing_ratio,
                                         smoothing_length_factor, min_spacing, max_spacing,
                                         reference_density=fluid_density,
-                                        shifting_technique=refinement_shifting,
+                                        refinement_shifting=refinement_shifting,
                                         split_velocity_gradient,
                                         kernel_grad_formulation,
                                         refinement_criteria=(SolutionRefinementCriterion(box_logic),)) :

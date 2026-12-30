@@ -133,7 +133,7 @@ refinement = ParticleRefinement(; spacing_ratio=1.2,
                                 smoothing_length_factor=smoothing_length_ratio,
                                 reference_density=fluid_density,
                                 refinement_criteria,
-                                shifting_technique=refinement_shifting)
+                                refinement_shifting=refinement_shifting)
 
 fluid_shifting_technique = ParticleShiftingTechnique()
 

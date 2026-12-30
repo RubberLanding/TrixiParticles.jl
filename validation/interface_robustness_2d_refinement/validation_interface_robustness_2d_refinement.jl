@@ -662,7 +662,7 @@ if isnothing(run_result)
                                                     reference_density=fluid_density,
                                                     refinement_criteria=criteria,
                                                     splitting_pattern=HexagonalSplitting(),
-                                                    shifting_technique=refinement_shifting,
+                                                    refinement_shifting=refinement_shifting,
                                                     split_velocity_gradient)
                 min_any = min(actual_min_spacing, wall_spacing, ob_spacing)
                 overrides = merge(base_overrides,
