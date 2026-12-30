@@ -671,9 +671,26 @@ function update_nhs!(semi, u_ode)
             u_neighbor = wrap_u(u_ode, neighbor, semi)
             neighborhood_search = get_neighborhood_search(system, neighbor, semi)
 
+            # This NHS is already updated with another pair
+            is_updated_by_fluid(neighborhood_search, system, neighbor, semi) && return
+
             update_nhs!(neighborhood_search, system, neighbor, u_system, u_neighbor, semi)
         end
     end
+end
+
+# With the `SharedNHSHandler`, several systems can query the same NHS of a fluid
+# (e.g. the fluid itself, an open boundary and a wall with dummy particles).
+# All updates of an NHS of a fluid rebuild it from the current coordinates of the active
+# fluid particles, so the update of the pair `(fluid, fluid)` is enough.
+# Note that this pair always updates the NHS, while some other pairs don't.
+@inline is_updated_by_fluid(neighborhood_search, system, neighbor, semi) = false
+
+@inline function is_updated_by_fluid(neighborhood_search, system,
+                                     neighbor::AbstractFluidSystem, semi)
+    system === neighbor && return false
+
+    return neighborhood_search === get_neighborhood_search(neighbor, neighbor, semi)
 end
 
 # === Neighborhood search updates (per-pair dispatch) ===
