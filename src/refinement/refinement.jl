@@ -49,11 +49,12 @@ graded particle distribution before the time integration starts.
 Without this callback, the particles are not refined.
 The fluid system needs a `buffer_size`, since splitting activates buffer particles.
 
-With a [`FullGridCellList`](@ref), the cells of the neighborhood searches that store the
-particles of a fluid with refinement hold many more particles than without refinement,
-since the cell size is determined by the coarsest particles. Therefore, the
-`max_points_per_cell` of these cell lists is increased automatically to seven times the
-number of particles in a cell with a uniform distribution at `min_spacing`.
+With a [`FullGridCellList`](@ref) or a `TreeCellList`, the cells of the
+neighborhood searches that store the particles of a fluid with refinement hold many more
+particles than without refinement, since the cell size is determined by the coarsest
+particles. Therefore, the `max_points_per_cell` of these cell lists is increased
+automatically to seven times the number of particles in a cell with a uniform distribution
+at `min_spacing`.
 A larger `max_points_per_cell` passed to the cell list is kept.
 
 # Keywords
@@ -255,6 +256,36 @@ function ensure_refinement_cell_capacity(nhs,
 
     return copy_neighborhood_search(template, PointNeighbors.search_radius(nhs),
                                     n_query_points, nparticles(neighbor))
+end
+
+@static if isdefined(PointNeighbors, :MaximumRadius)
+    # The leaves of a `TreeCellList` are only split where the search radii of all particles
+    # around them allow it, so many leaves stay at the size of the root cells
+    # (the search radius) and hold as many particles as the cells of a `FullGridCellList`.
+    function ensure_refinement_cell_capacity(nhs::TreeNeighborhoodSearch, neighbor,
+                                             n_query_points)
+        (; cell_list) = nhs
+        cell_list.cells isa PointNeighbors.DynamicVectorOfVectors || return nhs
+
+        n_required = refinement_points_per_cell(neighbor, cell_list.actual_root_cell_size)
+        n_required <= PointNeighbors.max_points_per_cell(cell_list.cells) && return nhs
+
+        # Create a template with the required capacity and copy it
+        # with the same search radius and numbers of points
+        max_level = cell_list.max_level < 0 ? nothing : cell_list.max_level
+        template_cell_list = PointNeighbors.TreeCellList(; cell_list.min_corner,
+                                                         cell_list.max_corner, max_level,
+                                                         cell_list.capacity,
+                                                         backend=typeof(cell_list.cells),
+                                                         max_points_per_cell=n_required)
+        template = TreeNeighborhoodSearch{ndims(nhs)}(; cell_list=template_cell_list,
+                                                      pruning=PointNeighbors.uses_pruning(nhs),
+                                                      nhs.neighbor_criterion,
+                                                      nhs.periodic_box, nhs.update_strategy)
+
+        return copy_neighborhood_search(template, PointNeighbors.search_radius(nhs),
+                                        n_query_points, nparticles(neighbor))
+    end
 end
 
 @inline refinement_points_per_cell(system, cell_size) = 0

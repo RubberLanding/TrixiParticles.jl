@@ -103,6 +103,40 @@
         end
     end
 
+    if isdefined(TrixiParticles.PointNeighbors, :MaximumRadius)
+        @testset "TreeCellList" begin
+            # Without `max_level=1`, the leaves of the tree stay at the size of the
+            # root cells, so they need the same capacity as the cells of a grid
+            cell_list = TrixiParticles.PointNeighbors.TreeCellList(; min_corner=(-0.5, -0.5),
+                                                                   max_corner=(1.5, 1.5),
+                                                                   max_level=1)
+            tree = TrixiParticles.PointNeighbors.TreeNeighborhoodSearch{2}(; cell_list,
+                                                                           update_strategy=SerialUpdate())
+            semi = Semidiscretization(create_systems()...; neighborhood_search=tree,
+                                      parallelization_backend=SerialBackend())
+            ode = semidiscretize(semi, (0.0, 0.1))
+            v_ode, u_ode = ode.u0.x
+            (; semi) = ode.p
+
+            fluid_system, boundary_system = semi.systems
+            nhs_fluid = TrixiParticles.get_neighborhood_search(fluid_system, semi)
+            root_cell_size = nhs_fluid.cell_list.actual_root_cell_size
+            n_expected = ceil(Int, 7 * prod(root_cell_size ./ min_spacing))
+            @test n_expected > 100
+
+            (; fluid_fluid, boundary_fluid, fluid_boundary) = capacities(semi)
+            @test fluid_fluid == n_expected
+            @test boundary_fluid == n_expected
+            @test fluid_boundary == 100
+
+            # Resizing recreates the neighborhood searches and must keep their capacity
+            TrixiParticles.resize_systems!(v_ode, u_ode, semi,
+                                           [nparticles(fluid_system) + 7,
+                                               nparticles(boundary_system)])
+            @test capacities(semi) == (; fluid_fluid, boundary_fluid, fluid_boundary)
+        end
+    end
+
     @testset "Without Refinement" begin
         fluid_system = EntropicallyDampedSPHSystem(tank.fluid; smoothing_kernel,
                                                    smoothing_length=1.2 * particle_spacing,

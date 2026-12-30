@@ -6,20 +6,38 @@
                                                        neighbor_system::AbstractSystem,
                                                        system_coords, neighbor_coords, semi;
                                                        points=eachparticle(system),
-                                                       parallelization_backend=semi.parallelization_backend) where {F}
+                                                       parallelization_backend=semi.parallelization_backend,
+                                                       search_radius=query_search_radius(system,
+                                                                                         neighbor_system,
+                                                                                         semi)) where {F}
     neighborhood_search = get_neighborhood_search(system, neighbor_system, semi)
     f_ = pair_filter(f, Val(has_variable_smoothing_length(system, neighbor_system)),
-                     system, neighbor_system)
-    foreach_point_neighbor(f_, system_coords, neighbor_coords, neighborhood_search;
-                           points, parallelization_backend)
+                     neighborhood_search, system, neighbor_system)
+    if isnothing(search_radius)
+        foreach_point_neighbor(f_, system_coords, neighbor_coords, neighborhood_search;
+                               points, parallelization_backend)
+    else
+        foreach_point_neighbor(f_, system_coords, neighbor_coords, neighborhood_search;
+                               points, parallelization_backend, search_radius)
+    end
 end
 
-@inline pair_filter(f::F, ::Val{false}, system, neighbor_system) where {F} = f
+@inline function pair_filter(f::F, ::Val{false}, neighborhood_search, system,
+                             neighbor_system) where {F}
+    return f
+end
 
 # With variable smoothing lengths, the neighborhood search uses a uniform search radius
 # (the compact support of the largest smoothing length), so skip pairs outside the larger
 # of both compact supports.
-@inline function pair_filter(f::F, ::Val{true}, system, neighbor_system) where {F}
+# With per-particle search radii in `TreeNeighborhoodSearch`, only pairs within
+# `max(r_a, r_b)` are returned, so the support check is skipped.
+@inline function pair_filter(f::F, ::Val{true}, neighborhood_search, system,
+                             neighbor_system) where {F}
+    if uses_variable_search_radius(neighborhood_search, system, neighbor_system)
+        return f
+    end
+
     return skip_unsupported_pairs(f, system, neighbor_system)
 end
 
@@ -69,38 +87,64 @@ function deactivate_out_of_bounds_particles!(system, ::SystemBuffer, nhs,
 end
 
 @propagate_inbounds function foreach_neighbor(f, system_coords, neighbor_coords,
-                                              neighborhood_search, backend, particle)
-    PointNeighbors.foreach_neighbor(f, system_coords, neighbor_coords,
-                                    neighborhood_search, particle)
+                                              neighborhood_search, backend, particle;
+                                              search_radius=nothing)
+    if isnothing(search_radius)
+        PointNeighbors.foreach_neighbor(f, system_coords, neighbor_coords,
+                                        neighborhood_search, particle)
+    else
+        PointNeighbors.foreach_neighbor(f, system_coords, neighbor_coords,
+                                        neighborhood_search, particle; search_radius)
+    end
 end
 
 @propagate_inbounds function mapreduce_neighbor(f, op, system_coords, neighbor_coords,
                                                 neighborhood_search, backend, particle;
-                                                init)
-    PointNeighbors.mapreduce_neighbor(f, op, system_coords, neighbor_coords,
-                                      neighborhood_search, particle; init)
+                                                init, search_radius=nothing)
+    if isnothing(search_radius)
+        PointNeighbors.mapreduce_neighbor(f, op, system_coords, neighbor_coords,
+                                          neighborhood_search, particle; init)
+    else
+        PointNeighbors.mapreduce_neighbor(f, op, system_coords, neighbor_coords,
+                                          neighborhood_search, particle; init,
+                                          search_radius)
+    end
 end
 
 # We cannot dispatch by `AbstractGPUArray` because this is called from within
 # a kernel, where the arrays are device arrays (like `CuDeviceArray`),
 # which are not `AbstractGPUArray`s.
 @inline function foreach_neighbor(f, system_coords, neighbor_coords, neighborhood_search,
-                                  backend::KernelAbstractions.GPU, particle)
+                                  backend::KernelAbstractions.GPU, particle;
+                                  search_radius=nothing)
     # On GPUs, remove all bounds checks for maximum performance.
     # Note that this is not safe if the neighborhood search was not initialized correctly.
     # For example, this is unsafe when benchmarking `interact!` with the wrong NHS.
-    PointNeighbors.foreach_neighbor_unsafe(f, system_coords, neighbor_coords,
-                                           neighborhood_search, particle)
+    if isnothing(search_radius)
+        PointNeighbors.foreach_neighbor_unsafe(f, system_coords, neighbor_coords,
+                                               neighborhood_search, particle)
+    else
+        PointNeighbors.foreach_neighbor_unsafe(f, system_coords, neighbor_coords,
+                                               neighborhood_search, particle;
+                                               search_radius)
+    end
 end
 
 @inline function mapreduce_neighbor(f, op, system_coords, neighbor_coords,
                                     neighborhood_search,
-                                    backend::KernelAbstractions.GPU, particle; init)
+                                    backend::KernelAbstractions.GPU, particle; init,
+                                    search_radius=nothing)
     # On GPUs, remove all bounds checks for maximum performance.
     # Note that this is not safe if the neighborhood search was not initialized correctly.
     # For example, this is unsafe when benchmarking `interact!` with the wrong NHS.
-    PointNeighbors.mapreduce_neighbor_unsafe(f, op, system_coords, neighbor_coords,
-                                             neighborhood_search, particle; init)
+    if isnothing(search_radius)
+        PointNeighbors.mapreduce_neighbor_unsafe(f, op, system_coords, neighbor_coords,
+                                                 neighborhood_search, particle; init)
+    else
+        PointNeighbors.mapreduce_neighbor_unsafe(f, op, system_coords, neighbor_coords,
+                                                 neighborhood_search, particle; init,
+                                                 search_radius)
+    end
 end
 
 # === Compact support selection ===
@@ -594,11 +638,11 @@ function initialize_neighborhood_search!(semi, system, neighbor)
     # TODO Initialize after adapting to the GPU.
     # Currently, this cannot use `semi.parallelization_backend`
     # because data is still on the CPU.
-    PointNeighbors.initialize!(get_neighborhood_search(system, neighbor, semi),
-                               initial_coordinates(system),
-                               initial_coordinates(neighbor),
-                               eachindex_y=each_active_particle(neighbor),
-                               parallelization_backend=PolyesterBackend())
+    initialize_nhs!(get_neighborhood_search(system, neighbor, semi), neighbor,
+                    initial_coordinates(system),
+                    initial_coordinates(neighbor),
+                    eachindex_y=each_active_particle(neighbor),
+                    parallelization_backend=PolyesterBackend())
 
     return semi
 end
@@ -639,7 +683,7 @@ function update_nhs!(neighborhood_search,
                                      RigidBodySystem},
                      u_system, u_neighbor, semi)
     # The current coordinates of fluids and structures change over time
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, true), eachindex_y=each_active_particle(neighbor))
@@ -652,7 +696,7 @@ function update_nhs!(neighborhood_search,
                      neighbor::WallBoundarySystem,
                      u_system, u_neighbor, semi)
     # Boundary coordinates only change over time when `neighbor.ismoving[]`
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, neighbor.ismoving[]))
@@ -666,7 +710,7 @@ function update_nhs!(neighborhood_search,
 
     # TODO: Update only `active_coordinates` of open boundaries.
     # Problem: Removing inactive particles from neighboring lists is necessary.
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, true), eachindex_y=each_active_particle(neighbor))
@@ -679,7 +723,7 @@ function update_nhs!(neighborhood_search,
 
     # TODO: Update only `active_coordinates` of open boundaries.
     # Problem: Removing inactive particles from neighboring lists is necessary.
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, true), eachindex_y=each_active_particle(neighbor))
@@ -689,7 +733,7 @@ function update_nhs!(neighborhood_search,
                      system::OpenBoundarySystem{<:BoundaryModelDynamicalPressureZhang},
                      neighbor::OpenBoundarySystem{<:BoundaryModelDynamicalPressureZhang},
                      u_system, u_neighbor, semi)
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, true), eachindex_y=each_active_particle(neighbor))
@@ -699,7 +743,7 @@ function update_nhs!(neighborhood_search,
                      system::OpenBoundarySystem{<:BoundaryModelDynamicalPressureZhang},
                      neighbor::TotalLagrangianSPHSystem,
                      u_system, u_neighbor, semi)
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, true), eachindex_y=each_active_particle(neighbor))
@@ -709,7 +753,7 @@ function update_nhs!(neighborhood_search,
                      system::TotalLagrangianSPHSystem,
                      neighbor::OpenBoundarySystem{<:BoundaryModelDynamicalPressureZhang},
                      u_system, u_neighbor, semi)
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, true), eachindex_y=each_active_particle(neighbor))
@@ -745,7 +789,7 @@ function update_nhs!(neighborhood_search,
                      system::TotalLagrangianSPHSystem, neighbor::AbstractFluidSystem,
                      u_system, u_neighbor, semi)
     # The current coordinates of fluids and structured change over time
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, true), eachindex_y=each_active_particle(neighbor))
@@ -763,7 +807,7 @@ function update_nhs!(neighborhood_search,
                      u_system, u_neighbor, semi)
     # The current coordinates of structured change over time.
     # Boundary coordinates only change over time when `neighbor.ismoving[]`.
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, neighbor.ismoving[]))
@@ -782,7 +826,7 @@ function update_nhs!(neighborhood_search,
                      neighbor::Union{AbstractFluidSystem, RigidBodySystem},
                      u_system, u_neighbor, semi)
     # The current coordinates of fluids and structures change over time.
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, true), eachindex_y=each_active_particle(neighbor))
@@ -800,7 +844,7 @@ function update_nhs!(neighborhood_search,
                      u_system, u_neighbor, semi)
     # The current coordinates of structures change over time.
     # Boundary coordinates only change over time when `neighbor.ismoving[]`.
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, neighbor.ismoving[]))
@@ -818,7 +862,7 @@ function update_nhs!(neighborhood_search,
     #
     # Boundary coordinates only change over time when `neighbor.ismoving[]`.
     # The current coordinates of fluids and structured change over time.
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(system.ismoving[], true),
@@ -837,7 +881,7 @@ function update_nhs!(neighborhood_search,
     #
     # Boundary coordinates only change over time when `neighbor.ismoving[]`.
     # The current coordinates of open boundaries change over time.
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(system.ismoving[], true),
@@ -856,7 +900,7 @@ function update_nhs!(neighborhood_search,
     #
     # Boundary coordinates only change over time when `neighbor.ismoving[]`.
     # The current coordinates of fluids and structured change over time.
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(system.ismoving[], true))
@@ -880,7 +924,7 @@ function update_nhs!(neighborhood_search,
                      u_system, u_neighbor, semi)
     # `system` coordinates only change over time when `system.ismoving[]`.
     # `neighbor` coordinates only change over time when `neighbor.ismoving[]`.
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(system.ismoving[], neighbor.ismoving[]))
@@ -891,7 +935,7 @@ function update_nhs!(neighborhood_search,
                      system::DEMSystem, neighbor::DEMSystem,
                      u_system, u_neighbor, semi)
     # Both coordinates change over time
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, true))
@@ -901,7 +945,7 @@ function update_nhs!(neighborhood_search,
                      system::DEMSystem, neighbor::BoundaryDEMSystem,
                      u_system, u_neighbor, semi)
     # DEM coordinates change over time, the boundary coordinates don't
-    update!(neighborhood_search,
+    update_neighborhood_search!(neighborhood_search, neighbor,
             current_coordinates(u_system, system),
             current_coordinates(u_neighbor, neighbor),
             semi, points_moving=(true, false))
@@ -941,10 +985,164 @@ function update_nhs!(neighborhood_search,
 end
 
 # === PointNeighbors forwarding ===
-function update!(neighborhood_search, x, y, semi; points_moving=(true, true),
-                 eachindex_y=axes(y, 2))
+# `neighbor` is the system of the coordinates `y`
+function update_neighborhood_search!(neighborhood_search, neighbor, x, y, semi;
+                                     points_moving=(true, true), eachindex_y=axes(y, 2))
     PointNeighbors.update!(neighborhood_search, x, y; points_moving, eachindex_y,
                            parallelization_backend=semi.parallelization_backend)
+end
+
+function initialize_nhs!(neighborhood_search, neighbor, x, y; eachindex_y,
+                         parallelization_backend)
+    PointNeighbors.initialize!(neighborhood_search, x, y; eachindex_y,
+                               parallelization_backend)
+end
+
+# Fallbacks when `PointNeighbors` does not provide `MaximumRadius`
+@inline uses_variable_search_radius(neighborhood_search, system) = false
+@inline uses_variable_search_radius(neighborhood_search, system, neighbor_system) = false
+@inline has_stored_search_radius(neighborhood_search, system) = false
+@inline particle_search_radius(neighborhood_search, system, neighbor_system, particle) = nothing
+@inline query_search_radius(system, neighbor_system, semi) = nothing
+@inline update_search_radii!(system, u, semi) = system
+@inline check_variable_search_radius(system, systems, neighborhood_search) = nothing
+
+@static if isdefined(PointNeighbors, :MaximumRadius)
+    const VariableRadiusTreeNHS = TreeNeighborhoodSearch{<:Any, <:Any, <:Any,
+                                                         PointNeighbors.MaximumRadius}
+
+    function update_neighborhood_search!(neighborhood_search::TreeNeighborhoodSearch,
+                                         neighbor, x, y, semi;
+                                         points_moving=(true, true),
+                                         eachindex_y=axes(y, 2))
+        # The tree only stores the points `y`. It is always rebuilt from scratch.
+        points_moving[2] || return neighborhood_search
+
+        initialize_nhs!(neighborhood_search, neighbor, x, y; eachindex_y,
+                        parallelization_backend=semi.parallelization_backend)
+    end
+
+    function initialize_nhs!(neighborhood_search::TreeNeighborhoodSearch, neighbor, x, y;
+                             eachindex_y, parallelization_backend)
+        # A search radius of zero is only used for pairs that never interact
+        # (see `compact_support`). `copy_neighborhood_search` then returns an empty template
+        # without a tree, which cannot be built.
+        iszero(PointNeighbors.search_radius(neighborhood_search)) && return neighborhood_search
+
+        PointNeighbors.initialize!(neighborhood_search, x, y; eachindex_y,
+                                   parallelization_backend)
+    end
+
+    function initialize_nhs!(neighborhood_search::VariableRadiusTreeNHS, neighbor, x, y;
+                             eachindex_y, parallelization_backend)
+        iszero(PointNeighbors.search_radius(neighborhood_search)) && return neighborhood_search
+
+        (; search_radius) = neighborhood_search
+        search_radii = similar(x, eltype(search_radius), size(y, 2))
+        set_search_radii!(search_radii, neighborhood_search, neighbor,
+                          parallelization_backend)
+
+        PointNeighbors.initialize_tree!(neighborhood_search, y, search_radii;
+                                        eachindex_y, parallelization_backend)
+    end
+
+    @inline has_clamped_search_radius(system) = false
+
+    @inline function has_clamped_search_radius(system::WallBoundarySystem)
+        return !(system.boundary_model isa BoundaryModelMonaghanKajtar) &&
+               !iszero(compact_support(system_smoothing_kernel(system),
+                                       initial_smoothing_length(system)))
+    end
+
+    @inline function uses_variable_search_radius(::VariableRadiusTreeNHS, system)
+        return has_variable_smoothing_length(system)
+    end
+
+    @inline function has_stored_search_radius(::VariableRadiusTreeNHS, system)
+        return has_variable_smoothing_length(system) || has_clamped_search_radius(system)
+    end
+
+    @inline function uses_variable_search_radius(neighborhood_search, system,
+                                                 neighbor_system)
+        return has_stored_search_radius(neighborhood_search, system) &&
+               has_stored_search_radius(neighborhood_search, neighbor_system)
+    end
+
+    @inline function variable_search_radius(neighborhood_search, system, particle)
+        compact_support_ = compact_support(system_smoothing_kernel(system),
+                                           smoothing_length(system, particle))
+
+        return min(compact_support_, PointNeighbors.search_radius(neighborhood_search))
+    end
+
+    function set_search_radii!(search_radii, neighborhood_search, neighbor, backend)
+        if uses_variable_search_radius(neighborhood_search, neighbor)
+            @threaded backend for particle in eachindex(search_radii)
+                search_radii[particle] = variable_search_radius(neighborhood_search,
+                                                                neighbor, particle)
+            end
+        else
+            r = PointNeighbors.search_radius(neighborhood_search)
+            if has_clamped_search_radius(neighbor)
+                cs = compact_support(system_smoothing_kernel(neighbor),
+                                     initial_smoothing_length(neighbor))
+                r = min(cs, r)
+            end
+            fill!(search_radii, r)
+        end
+
+        return search_radii
+    end
+
+    @inline function particle_search_radius(neighborhood_search, system, neighbor_system,
+                                            particle)
+        if uses_variable_search_radius(neighborhood_search, system, neighbor_system)
+            return variable_search_radius(neighborhood_search, system, particle)
+        end
+
+        return nothing
+    end
+
+    @inline function query_search_radius(system, neighbor_system, semi)
+        neighborhood_search = get_neighborhood_search(system, neighbor_system, semi)
+
+        if uses_variable_search_radius(neighborhood_search, system, neighbor_system)
+            return particle -> variable_search_radius(neighborhood_search, system, particle)
+        end
+
+        return nothing
+    end
+
+    function update_search_radii!(system, u, semi)
+        neighborhood_search = get_neighborhood_search(system, semi)
+        uses_variable_search_radius(neighborhood_search, system) || return system
+
+        update_nhs!(neighborhood_search, system, system, u, u, semi)
+
+        return system
+    end
+
+    function check_variable_search_radius(system, systems,
+                                          neighborhood_search::VariableRadiusTreeNHS)
+        has_variable_smoothing_length(system) || return nothing
+
+        h = one(eltype(system))
+        compact_support_ = compact_support(system_smoothing_kernel(system), h)
+
+        foreach_system(systems) do neighbor
+            has_variable_smoothing_length(neighbor) || return
+
+            if !isapprox(compact_support(system_smoothing_kernel(neighbor), h),
+                         compact_support_)
+                throw(ArgumentError("with variable search radii in the " *
+                                    "`TreeNeighborhoodSearch`, all systems with variable " *
+                                    "smoothing lengths must use smoothing kernels with " *
+                                    "the same compact support"))
+            end
+        end
+
+        return nothing
+    end
 end
 
 # === Pairs with variable smoothing lengths ===

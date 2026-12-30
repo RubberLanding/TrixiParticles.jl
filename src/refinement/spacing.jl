@@ -82,6 +82,8 @@ end
 
     radius = compact_support(system_smoothing_kernel(system),
                              smoothing_length(system, particle))
+    search_radius = particle_search_radius(neighborhood_search, system, system, particle)
+    search_radius = particle_search_radius(neighborhood_search, system, system, particle)
 
     # The reduction tuple holds, by position:
     # 1. the minimum spacing, 2. the maximum spacing,
@@ -94,7 +96,8 @@ end
     spacing_min, spacing_max, log_spacing_sum,
     n_neighbors = mapreduce_neighbor(combine_neighborhood_spacings, system_coords,
                                      system_coords, neighborhood_search, backend,
-                                     particle; init) do particle, neighbor, _, distance
+                                     particle; init,
+                                     search_radius) do particle, neighbor, _, distance
         distance > radius && return init
 
         # The neighborhood search makes sure that `neighbor` is in bounds

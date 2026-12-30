@@ -186,6 +186,10 @@ function apply_refinement_shifting!(system, shifting::ShiftingHaftu, v_ode, u_od
     @trixi_timeit timer() "smoothing lengths before" update_smoothing_lengths!(system, u,
                                                                                semi)
 
+    # `compute_shift!` uses the smoothing lengths of the neighbors.
+    # With variable search radii, the tree must store the new smoothing lengths.
+    @trixi_timeit timer() "update search radii" update_search_radii!(system, u, semi)
+
     for _ in 1:max_iterations
         @trixi_timeit timer() "compute shift" compute_shift!(system,
                                                              Val(shifting.pst_equilibrium),
@@ -225,12 +229,12 @@ function compute_shift!(system, pst_equilibrium, v, u, v_ode, u_ode, semi)
 
         neighbor_coords = current_coordinates(u_neighbor, neighbor_system)
 
+        # The kernel of the average smoothing length vanishes outside of the support
+        # of the larger smoothing length
+        search_radius = query_search_radius(system, neighbor_system, semi)
         foreach_point_neighbor(system, neighbor_system, system_coords, neighbor_coords,
-                               semi;
-                               points=each_integrated_particle(system)) do particle,
-                                                                           neighbor,
-                                                                           pos_diff,
-                                                                           distance
+                               semi; points=each_integrated_particle(system),
+                               search_radius) do particle, neighbor, pos_diff, distance
             # `foreach_point_neighbor` makes sure that `particle` and `neighbor` are
             # in bounds of the respective system
             h_a,
@@ -394,12 +398,12 @@ function correct_properties!(system, v, u, v_ode, u_ode, semi; conserve_momentum
 
         neighbor_coords = current_coordinates(u_neighbor, neighbor_system)
 
+        # The kernel of the average smoothing length vanishes outside of the support
+        # of the larger smoothing length
+        search_radius = query_search_radius(system, neighbor_system, semi)
         foreach_point_neighbor(system, neighbor_system, system_coords, neighbor_coords,
-                               semi;
-                               points=each_integrated_particle(system)) do particle,
-                                                                           neighbor,
-                                                                           pos_diff,
-                                                                           distance
+                               semi; points=each_integrated_particle(system),
+                               search_radius) do particle, neighbor, pos_diff, distance
             # `foreach_point_neighbor` makes sure that `particle` and `neighbor` are
             # in bounds of the respective system
             h_a,
@@ -538,11 +542,14 @@ function update_smoothing_lengths!(system, u, semi)
         # `each_integrated_particle` only returns particles that are in bounds
         h_a = @inbounds smoothing_length(system, particle)
         radius = compact_support(smoothing_kernel, h_a)
+        search_radius = particle_search_radius(neighborhood_search, system, system,
+                                               particle)
 
         mass_sum,
         n_neighbors = mapreduce_neighbor(op, system_coords, system_coords,
                                          neighborhood_search, backend,
-                                         particle; init) do particle, neighbor, _, distance
+                                         particle; init,
+                                         search_radius) do particle, neighbor, _, distance
             distance > radius && return init
 
             # The neighborhood search makes sure that `neighbor` is in bounds

@@ -117,11 +117,13 @@ function collect_merge_partners!(system, u, semi, mass_limit_factor)
         m_a < mass_limit_factor * m_ref_a || return
 
         h_a = @inbounds smoothing_length(system, particle)
+        search_radius = particle_search_radius(neighborhood_search, system, system,
+                                               particle)
 
         partner,
         _ = mapreduce_neighbor(nearest, system_coords, system_coords,
                                neighborhood_search, backend,
-                               particle; init) do _, neighbor, _, distance
+                               particle; init, search_radius) do _, neighbor, _, distance
             neighbor == particle && return init
 
             # The neighborhood search makes sure that `neighbor` is in bounds
