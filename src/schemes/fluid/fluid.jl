@@ -93,6 +93,25 @@ end
     return spacing_to_smoothing_length(get_refinement(system), particle_spacing)
 end
 
+"""
+    AverageKernelGrad()
+
+Kernel gradient formulation for variable smoothing lengths that averages the gradients
+evaluated at both particles' smoothing lengths: ``(\\nabla W(r, h_i) + \\nabla W(r, h_j)) / 2``,
+and uses ``\\nabla W(r, h_i)`` and ``\\nabla W(r, h_j)`` in asymmetric pressure/EDAC terms.
+This is the default in [`ParticleRefinement`](@ref).
+"""
+struct AverageKernelGrad end
+
+"""
+    AverageSmoothingLengthKernelGrad()
+
+Kernel gradient formulation for variable smoothing lengths that evaluates a single
+kernel gradient at the arithmetic mean smoothing length ``h_{ij} = (h_i + h_j) / 2``:
+``\\nabla W(r, h_{ij})``.
+"""
+struct AverageSmoothingLengthKernelGrad end
+
 # Kernel gradient shared by both particles of a pair.
 # Callers must skip pairs with (almost) zero distance (see `skip_zero_distance`).
 @propagate_inbounds function symmetric_kernel_grad(particle_system, neighbor_system,
@@ -177,11 +196,29 @@ end
 # particle, so we need the safe version, which is zero there.
 @propagate_inbounds function pair_kernel_grads(particle_system, neighbor_system,
                                                pos_diff, distance, particle, neighbor)
+    return pair_kernel_grads(kernel_grad_formulation(particle_system),
+                             particle_system, neighbor_system,
+                             pos_diff, distance, particle, neighbor)
+end
+
+@propagate_inbounds function pair_kernel_grads(::AverageKernelGrad, particle_system,
+                                               neighbor_system, pos_diff, distance,
+                                               particle, neighbor)
     kernel = system_smoothing_kernel(particle_system)
     h_a, h_b = pair_smoothing_lengths(particle_system, neighbor_system, particle, neighbor)
 
     return kernel_grad(kernel, pos_diff, distance, h_a),
            kernel_grad(kernel, pos_diff, distance, h_b)
+end
+
+@propagate_inbounds function pair_kernel_grads(::AverageSmoothingLengthKernelGrad,
+                                               particle_system, neighbor_system,
+                                               pos_diff, distance, particle, neighbor)
+    kernel = system_smoothing_kernel(particle_system)
+    h_a, h_b = pair_smoothing_lengths(particle_system, neighbor_system, particle, neighbor)
+    grad_ab = kernel_grad(kernel, pos_diff, distance, (h_a + h_b) / 2)
+
+    return grad_ab, grad_ab
 end
 
 # Pressure acceleration of `particle` due to `neighbor`. With variable smoothing lengths,

@@ -1,6 +1,6 @@
 # Parameters of particle refinement after Haftu et al. (2022). A fluid system with
 # `particle_refinement=ParticleRefinement(...)` stores one smoothing length per particle.
-struct ParticleRefinement{ELTYPE, RC, SP, SC}
+struct ParticleRefinement{ELTYPE, RC, SP, SC, KG}
     # Largest ratio (> 1) between the target spacings of neighboring particles
     spacing_ratio::ELTYPE
     # Smallest target spacing. This is not enforced for static boundaries or solution
@@ -21,6 +21,7 @@ struct ParticleRefinement{ELTYPE, RC, SP, SC}
     min_mass_factor         :: ELTYPE # Merge limit after splitting, see `merge_particles!`
     refinement_shifting     :: SC     # Shifting after splitting and merging, see `shift_particles!`
     split_velocity_gradient :: Bool   # New particles get `v + (∇v) δ` instead of `v`
+    kernel_grad_formulation :: KG     # AverageKernelGrad() or AverageSmoothingLengthKernelGrad()
 end
 
 """
@@ -30,7 +31,8 @@ end
                        splitting_pattern=HexagonalSplitting(),
                        max_mass_factor=1.05, min_mass_factor=0.5,
                        refinement_shifting=ShiftingHaftu(),
-                       split_velocity_gradient=false)
+                       split_velocity_gradient=false,
+                       kernel_grad_formulation=AverageKernelGrad())
 
 Adaptive particle refinement for fluid systems following
 [Haftu et al. (2022)](@cite Haftu2022), to be passed as `particle_refinement` to an
@@ -104,7 +106,8 @@ function ParticleRefinement(; spacing_ratio, min_spacing, max_spacing,
                             splitting_pattern=HexagonalSplitting(),
                             max_mass_factor=21 // 20, min_mass_factor=1 // 2,
                             refinement_shifting=ShiftingHaftu(),
-                            split_velocity_gradient=false)
+                            split_velocity_gradient=false,
+                            kernel_grad_formulation=AverageKernelGrad())
     if !(refinement_criteria isa Tuple)
         refinement_criteria = (refinement_criteria,)
     end
@@ -156,7 +159,17 @@ function ParticleRefinement(; spacing_ratio, min_spacing, max_spacing,
     return ParticleRefinement(spacing_ratio, min_spacing, max_spacing,
                               smoothing_length_factor, reference_density,
                               refinement_criteria, splitting_pattern, max_mass_factor,
-                              min_mass_factor, refinement_shifting, split_velocity_gradient)
+                              min_mass_factor, refinement_shifting, split_velocity_gradient,
+                              kernel_grad_formulation)
+end
+
+@inline kernel_grad_formulation(system) = AverageKernelGrad()
+@inline function kernel_grad_formulation(system::AbstractFluidSystem)
+    return kernel_grad_formulation(get_refinement(system))
+end
+@inline kernel_grad_formulation(::Nothing) = AverageKernelGrad()
+@inline function kernel_grad_formulation(refinement::ParticleRefinement)
+    return refinement.kernel_grad_formulation
 end
 
 # The default number of refinement rounds of the startup in the `ParticleRefinementCallback`.
@@ -493,7 +506,8 @@ convert_refinement_eltype(::Nothing, ELTYPE) = nothing
 function convert_refinement_eltype(refinement::ParticleRefinement, ELTYPE)
     (; spacing_ratio, min_spacing, max_spacing, smoothing_length_factor,
      reference_density, refinement_criteria, splitting_pattern, max_mass_factor,
-     min_mass_factor, refinement_shifting, split_velocity_gradient) = refinement
+     min_mass_factor, refinement_shifting, split_velocity_gradient,
+     kernel_grad_formulation) = refinement
 
     return ParticleRefinement(convert(ELTYPE, spacing_ratio), convert(ELTYPE, min_spacing),
                               convert(ELTYPE, max_spacing),
@@ -503,7 +517,7 @@ function convert_refinement_eltype(refinement::ParticleRefinement, ELTYPE)
                               convert(ELTYPE, max_mass_factor),
                               convert(ELTYPE, min_mass_factor),
                               convert_shifting_eltype(refinement_shifting, ELTYPE),
-                              split_velocity_gradient)
+                              split_velocity_gradient, kernel_grad_formulation)
 end
 
 convert_shifting_eltype(::Nothing, ELTYPE) = nothing

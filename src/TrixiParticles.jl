@@ -125,6 +125,6 @@ export SymplecticPositionVerlet
 export coordinates_eltype
 export ParticleRefinement, SpatialRefinementCriterion, SolutionRefinementCriterion,
        VorticityRefinementCriterion, HexagonalSplitting, TriangularSplitting,
-       ShiftingHaftu
+       ShiftingHaftu, AverageKernelGrad, AverageSmoothingLengthKernelGrad, AverageKernelGrad, AverageSmoothingLengthKernelGrad
 
 end # module

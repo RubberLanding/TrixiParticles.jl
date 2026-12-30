@@ -198,4 +198,42 @@
         @test TrixiParticles.get_refinement(system_cpu) == refinement
         @test TrixiParticles.smoothing_length(system_cpu) == [0.12, 0.2, 0.12]
     end
+
+    @testset "Kernel Gradient Formulation" begin
+        ref_default = ParticleRefinement(; spacing_ratio=1.2, min_spacing=0.05,
+                                         max_spacing=0.1, reference_density=1000.0)
+        @test ref_default.kernel_grad_formulation isa AverageKernelGrad
+
+        ref_avg_h = ParticleRefinement(; spacing_ratio=1.2, min_spacing=0.05,
+                                       max_spacing=0.1, reference_density=1000.0,
+                                       kernel_grad_formulation=AverageSmoothingLengthKernelGrad())
+        @test ref_avg_h.kernel_grad_formulation isa AverageSmoothingLengthKernelGrad
+
+        sys_default = edac(; particle_refinement=ref_default)
+        sys_avg_h = edac(; particle_refinement=ref_avg_h)
+        TrixiParticles.set_particle_smoothing_length!(sys_default, 2, 0.2)
+        TrixiParticles.set_particle_smoothing_length!(sys_avg_h, 2, 0.2)
+
+        pos_diff = TrixiParticles.SVector(-0.1, 0.0)
+        dist = 0.1
+        g_a = TrixiParticles.kernel_grad(smoothing_kernel, pos_diff, dist, 0.12)
+        g_b = TrixiParticles.kernel_grad(smoothing_kernel, pos_diff, dist, 0.2)
+        g_ab = TrixiParticles.kernel_grad(smoothing_kernel, pos_diff, dist, 0.16)
+
+        @test TrixiParticles.symmetric_kernel_grad(sys_default, sys_default,
+                                                   pos_diff, dist, 1, 2) ≈ (g_a + g_b) / 2
+        @test TrixiParticles.pair_kernel_grads(sys_default, sys_default,
+                                               pos_diff, dist, 1, 2) == (g_a, g_b)
+
+        @test TrixiParticles.symmetric_kernel_grad(sys_avg_h, sys_avg_h,
+                                                   pos_diff, dist, 1, 2) ≈ g_ab
+        @test TrixiParticles.pair_kernel_grads(sys_avg_h, sys_avg_h,
+                                               pos_diff, dist, 1, 2) == (g_ab, g_ab)
+
+        # Both agree when h_a == h_b
+        @test TrixiParticles.symmetric_kernel_grad(sys_default, sys_default,
+                                                   pos_diff, dist, 1, 3) ≈
+              TrixiParticles.symmetric_kernel_grad(sys_avg_h, sys_avg_h,
+                                                   pos_diff, dist, 1, 3)
+    end
 end
